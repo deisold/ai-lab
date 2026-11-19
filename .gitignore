@@ -1,2 +1,3 @@
+# Responsibility: Exclude the local environment and generated Python caches.
 .venv/
 __pycache__/

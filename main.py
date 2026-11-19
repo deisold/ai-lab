@@ -1,6 +1,6 @@
-"""Run the local agent using the original script entry point."""
+"""Responsibility: Provide the original script entry point for the interactive application."""
 
-from local_ai_agent.interfaces.cli import main
+from local_ai_agent.interfaces.chat_cli import main
 
 if __name__ == "__main__":
     try:

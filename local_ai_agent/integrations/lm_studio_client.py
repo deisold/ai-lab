@@ -1,4 +1,4 @@
-"""Create the local chat model and test its connection."""
+"""Responsibility: Configure the local LM Studio model and verify its chat connection."""
 
 import os
 

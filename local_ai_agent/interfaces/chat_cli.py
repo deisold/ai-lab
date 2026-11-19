@@ -1,6 +1,7 @@
-"""Run the connection test, then start an interactive conversation."""
+"""Responsibility: Check connectivity, run chat, retain history, and dispatch console output."""
 
 import argparse
+from functools import partial
 import os
 import sys
 
@@ -11,10 +12,12 @@ from langgraph.graph.state import CompiledStateGraph
 from openai import APIError
 from pydantic import ValidationError
 
-from ..workflows.agent import DEFAULT_SYSTEM_PROMPT, build_agent
-from ..integrations.lm_studio import connect
-from ..models.post import LinkedInPost
-from .post import print_post
+from ..system_prompt import DEFAULT_SYSTEM_PROMPT
+from ..workflows.chat_workflow import build_agent
+from ..integrations.lm_studio_client import connect
+from ..models.linkedin_post import LinkedInPost
+from .post_renderer import print_post
+from .post_review_console import run_post_workflow
 
 
 def print_message(message: BaseMessage) -> None:
@@ -65,7 +68,8 @@ def main() -> int:
         return 0
 
     prompt = os.getenv("AGENT_SYSTEM_PROMPT", DEFAULT_SYSTEM_PROMPT)
-    run_cli(build_agent(llm, prompt))
+    post_runner = partial(run_post_workflow, llm, prompt)
+    run_cli(build_agent(llm, prompt, post_runner))
     return 0
 
 

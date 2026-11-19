@@ -1,4 +1,4 @@
-"""Validated structure for a generated LinkedIn post."""
+"""Responsibility: Define and validate the structured LinkedIn post output contract."""
 
 from typing import Annotated
 

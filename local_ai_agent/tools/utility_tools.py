@@ -1,4 +1,4 @@
-"""Tools the local model can call."""
+"""Responsibility: Expose local date lookup and integer multiplication as tools."""
 
 from datetime import date
 

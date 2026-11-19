@@ -1,3 +1,5 @@
+<!-- Responsibility: Guide the writer in creating and revising structured LinkedIn posts. -->
+
 # create_post
 
 Use this skill when the user asks for a LinkedIn post or explicitly requests

@@ -1,1 +1,1 @@
-"""Local LangGraph agent powered by LM Studio."""
+"""Responsibility: Define the local AI agent application package."""

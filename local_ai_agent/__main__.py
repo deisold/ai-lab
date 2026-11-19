@@ -1,6 +1,6 @@
-"""Run the agent with python -m local_ai_agent."""
+"""Responsibility: Launch the CLI when the package is run with python -m local_ai_agent."""
 
-from .interfaces.cli import main
+from .interfaces.chat_cli import main
 
 if __name__ == "__main__":
     try:

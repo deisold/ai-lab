@@ -1,9 +1,9 @@
-"""Render validated LinkedIn posts in the terminal."""
+"""Responsibility: Render validated posts with terminal colors and readable paragraphs."""
 
 import os
 import sys
 
-from ..models.post import LinkedInPost
+from ..models.linkedin_post import LinkedInPost
 
 
 def print_post(post: LinkedInPost) -> None:
