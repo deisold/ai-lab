@@ -20,6 +20,16 @@ Structure the post in this order:
    experiences or disagree and starts a conversation.
 5. At most five topic-relevant hashtags commonly used on LinkedIn.
 
-Return the finished post directly, without section labels, drafting notes, or
-an explanation of the skill. Follow explicit user requests when they differ
-from these defaults.
+Return a JSON object with exactly these fields:
+
+- `headline`: the attention-catching headline.
+- `subheadline`: the curiosity-provoking subheadline.
+- `body`: the post text, with paragraph breaks inside the string.
+- `closing_question`: the conversation starter.
+- `hashtags`: a list of at most five hashtags, each beginning with `#` and
+  containing no spaces.
+
+All text fields must be nonempty. Return the object without Markdown fences,
+drafting notes, or an explanation of the skill. Python validates the structure
+with the LinkedInPost schema. Follow user preferences for content and tone
+within this output format.
