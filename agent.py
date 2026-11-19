@@ -6,7 +6,7 @@ from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
-from tools import get_current_date, multiply
+from tools import get_current_date, multiply, read_skill
 
 DEFAULT_SYSTEM_PROMPT = """You and the user share the same workspace.
 
@@ -42,9 +42,18 @@ This section only applies to coding and automation tasks.
 
 
 def build_agent(llm: ChatOpenAI, system_prompt: str) -> CompiledStateGraph:
-    tools = [get_current_date, multiply]
+    tools = [get_current_date, multiply, read_skill]
     llm_with_tools = llm.bind_tools(tools)
-    instructions = SystemMessage(content=system_prompt)
+    instructions = SystemMessage(content=f"""{system_prompt}
+
+# Available skills
+
+- create_post: Write entertaining LinkedIn posts with a critical, ironic, or sarcastic tone.
+
+Before using a skill, call read_skill with its name and follow the returned instructions.
+Load create_post when asked for a LinkedIn post or explicitly asked to use create_post.
+If its instructions are already in the conversation, reuse them.
+""")
 
     # MessagesState merges each node's message updates into the conversation.
     def chatbot(state: MessagesState) -> MessagesState:
