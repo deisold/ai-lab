@@ -142,6 +142,31 @@ review output. `workflows/post_revision_workflow.py` owns writer, reviewer, and 
 `interfaces/post_review_console.py` owns rendering, progress indication, and input parsing.
 Tool results and the accepted final post remain available in the chat history.
 
+## Optional Langfuse tracing
+
+Langfuse provides a separate browser dashboard for inspecting a request's graph
+steps, tools, model inputs and outputs, latency, and errors. It complements the
+CLI's progress messages. Inference continues to use LM Studio.
+
+Tracing is opt-in through `LANGFUSE_TRACING_ENABLED=true`, with project keys in
+`LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. `LANGFUSE_BASE_URL` defaults to
+`http://localhost:3000` for a self-hosted instance. Traces contain conversation
+content and skill prompts; configuring a remote URL sends that data there.
+
+`integrations/langfuse_tracing.py` owns client setup, callback configuration,
+human-selection observations, and flushing on shutdown. Each chat turn has a
+named trace; a generated session ID groups turns from one CLI process. LangChain
+propagates callbacks into tools, nested post graphs, and their model calls.
+Post graph resumes stay under the enclosing chat turn. A human-selection span
+records the selected zero-based improvement indices and includes time spent
+waiting for input. The standalone startup connection check remains untraced.
+
+Without tracing enabled, no Langfuse client is initialized. Tracing does not
+persist conversations or graph checkpoints and does not replace evaluations.
+Token usage depends on what LM Studio reports. Run a self-hosted server using
+the [official Docker Compose deployment](https://langfuse.com/self-hosting/deployment/docker-compose),
+create a project in its web UI, and configure its API keys in the shell.
+
 ## Module responsibilities
 
 All paths below are relative to `local_ai_agent/`.
