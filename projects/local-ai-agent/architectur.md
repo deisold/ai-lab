@@ -120,7 +120,8 @@ flowchart TD
     Final --> Response[Return accepted post to chat graph]
 ```
 
-During initial writing and each revision, a spinner shows **Drafting the post ...**.
+During initial writing, a spinner shows **Drafting the post ...**; revisions show
+**Applying suggestions to the post ...**.
 After every writer call, the CLI prints the post. A spinner with
 **Assessment in progress…** appears while the reviewer runs. The CLI then shows
 each improvement with its field, referenced passage, and suggested change.
@@ -153,19 +154,78 @@ Tracing is opt-in through `LANGFUSE_TRACING_ENABLED=true`, with project keys in
 `http://localhost:3000` for a self-hosted instance. Traces contain conversation
 content and skill prompts; configuring a remote URL sends that data there.
 
-`integrations/langfuse_tracing.py` owns client setup, callback configuration,
-human-selection observations, and flushing on shutdown. Each chat turn has a
-named trace; a generated session ID groups turns from one CLI process. LangChain
+`integrations/langfuse_tracing.py` defines a `Tracing` object owning client setup,
+callbacks, turn and human-selection spans, and flushing on shutdown. Startup
+creates this object and passes it explicitly to the CLI and post runner; there
+is no module-global tracing client. Disabled tracing uses the same object with
+an empty callback list and no client. `integrations/trace_masking.py` contains
+the separate credential-redaction hook. Each chat turn has a
+named root span with the user's current question and the final assistant output;
+a generated session ID groups turns from one CLI process. Root attributes
+propagate the session and `local-ai-agent`/`cli` tags to nested observations. LangChain
 propagates callbacks into tools, nested post graphs, and their model calls.
 Post graph resumes stay under the enclosing chat turn. A human-selection span
 records the selected zero-based improvement indices and includes time spent
-waiting for input. The standalone startup connection check remains untraced.
+waiting for input, with the assessment as input. Model calls have stable names:
+`generate-chat-response`, `draft-post`, `revise-post`, and `assess-post`.
+The standalone startup connection check remains untraced.
 
-Without tracing enabled, no Langfuse client is initialized. Tracing does not
-persist conversations or graph checkpoints and does not replace evaluations.
+SDK imports happen only after environment loading and the successful startup
+probe. The `mask_otel_spans` export hook redacts exact configured Langfuse and
+LM Studio secret-key values in string span attributes. It does not detect
+arbitrary personal data in conversation content. The integration follows the
+[official Langfuse skill](https://github.com/langfuse/skills/tree/main/skills/langfuse)
+and [tracing best practices](https://langfuse.com/docs/observability/best-practices).
+
+Without tracing enabled, no Langfuse client is initialized. An authenticated
+startup probe also runs before initializing the SDK. If it fails, the CLI prints one
+notice and continues without tracing for that process. The probe uses a
+3-second HTTP timeout without retries. Later server outages are not monitored.
+Tracing does not persist conversations or graph checkpoints and does not replace evaluations.
 Token usage depends on what LM Studio reports. Run a self-hosted server using
 the [official Docker Compose deployment](https://langfuse.com/self-hosting/deployment/docker-compose),
 create a project in its web UI, and configure its API keys in the shell.
+
+### Learning-project assessment (2026-11-23)
+
+The current integration is sufficient for a practical Langfuse observability
+demo. The goal is hands-on experience and an explainable CV example, rather
+than commercial production hardening. The assessment used the official Langfuse
+skill and tracing guidance linked above.
+
+| Area | Finding |
+| --- | --- |
+| Trace scope and sessions | One trace per chat turn, grouped by CLI conversation session. |
+| Workflow visibility | Nested model calls, tools, drafts, reviews, revisions, and human selections are captured. |
+| Inputs and outputs | The root shows the current question and final answer; nested calls retain the model's actual context. |
+| Model and token usage | Confirmed in the earlier live audit against LM Studio and Langfuse. |
+| Configuration | Project-local `.env`, opt-in tracing, and a startup fallback suit local development. |
+| Secret handling | Exact configured credentials are masked; arbitrary personal data remains visible. |
+| Verification | Eight automated tests pass, covering lifecycle, startup failures, explicit CLI/post-runner wiring, nesting, sessions, root input/output, error status, masking, and generation names. |
+
+Live tracing has confirmed delivery, session grouping, nesting, model details,
+and token usage. The final generation-name correction is covered by an offline
+regression test; its subsequent live verification was interrupted.
+
+The reviewer is application logic whose assessment is traced. It does not yet
+produce Langfuse scores or experiment results. This demonstrates observability,
+but leaves evaluation and prompt management as useful learning opportunities.
+Post trace durations include time waiting for human selections; use individual
+generation durations when comparing model speed.
+
+Recommended next steps, in order:
+
+1. **Dataset and experiment:** use 5–10 representative requests to compare two
+   prompt versions and assess whether the change improves results.
+2. **One managed prompt:** move the reviewer prompt into Langfuse and link its
+   version to generations. Keep the other Markdown skills in place.
+3. **A quality score:** collect an explicit user rating. Accepting a draft means
+   workflow completion and should not automatically count as a positive rating.
+
+These are recommendations, not implemented features. Tracing plus one small
+prompt-comparison experiment would provide a strong demonstration. Exhaustive
+masking, automatic reconnection, elaborate dashboards, and production
+infrastructure are lower priorities for this project's scope.
 
 ## Module responsibilities
 

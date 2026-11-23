@@ -9,6 +9,7 @@ from langgraph.types import Command
 from ..models.post_assessment import PostAssessment
 from ..models.linkedin_post import LinkedInPost
 from ..workflows.post_revision_workflow import build_post_workflow
+from ..integrations.langfuse_tracing import Tracing
 from .post_renderer import print_post
 from .terminal_progress import model_progress
 
@@ -35,7 +36,10 @@ def print_assessment(assessment: PostAssessment) -> None:
         print(f"\n{number}. {item.field}\n   Reference: {item.reference_text}\n   Improvement: {item.improvement}")
 
 
-def run_post_workflow(llm: ChatOpenAI, system_prompt: str, request: str) -> LinkedInPost:
+def run_post_workflow(
+    llm: ChatOpenAI, system_prompt: str, request: str, *, tracing: Tracing | None = None
+) -> LinkedInPost:
+    tracing = tracing if tracing is not None else Tracing()
     workflow = build_post_workflow(llm, system_prompt)
     config = {"configurable": {"thread_id": uuid4().hex}, "recursion_limit": 100}
     pending = {"request": request}
@@ -64,7 +68,12 @@ def run_post_workflow(llm: ChatOpenAI, system_prompt: str, request: str) -> Link
                     print_assessment(event["reviewer"]["assessment"])
                 if "__interrupt__" in event:
                     assessment = PostAssessment.model_validate(event["__interrupt__"][0].value)
-                    selection = read_selection(len(assessment.improvements))
+                    with tracing.selection() as span:
+                        if span is not None:
+                            span.update(input=assessment.model_dump())
+                        selection = read_selection(len(assessment.improvements))
+                        if span is not None:
+                            span.update(output={"selected_indices": selection})
                     pending = Command(resume=selection)
                     drafting = bool(selection)
                     interrupted = True

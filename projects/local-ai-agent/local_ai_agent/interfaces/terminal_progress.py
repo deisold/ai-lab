@@ -4,11 +4,11 @@ from contextlib import contextmanager
 from itertools import cycle
 import sys
 from threading import Event, Thread
-from typing import Iterator
+from collections.abc import Generator
 
 
 @contextmanager
-def model_progress(message: str) -> Iterator[None]:
+def model_progress(message: str) -> Generator[None, None, None]:
     if not sys.stdout.isatty():
         print(message, flush=True)
         yield

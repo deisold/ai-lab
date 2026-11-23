@@ -18,7 +18,10 @@ def create_post(
     improvements: list[PostImprovement] | None = None,
 ) -> LinkedInPost:
     skill = load_skill("create_post")
+    operation = "revise-post" if prior_post is not None else "draft-post"
     writer = llm.with_structured_output(LinkedInPost, method="json_schema")
+    # The first step calls the model; naming only the sequence names its parent.
+    writer.first = writer.first.with_config(run_name=operation)
     messages = [
         SystemMessage(content=f"{system_prompt}\n\n{skill}"),
         ("user", request),
@@ -31,4 +34,4 @@ def create_post(
             f"Prior post:\n{prior_post.model_dump_json()}\n\n"
             f"Selected improvements:\n{json.dumps(selected, ensure_ascii=False)}"
         )))
-    return writer.invoke(messages)
+    return writer.invoke(messages, config={"run_name": "generate-structured-post"})

@@ -36,7 +36,9 @@ If its instructions are already in the conversation, reuse them.
 
     # MessagesState merges each node's message updates into the conversation.
     def chatbot(state: MessagesState) -> MessagesState:
-        reply = llm_with_tools.invoke([instructions, *state["messages"]])
+        reply = llm_with_tools.invoke(
+            [instructions, *state["messages"]], config={"run_name": "generate-chat-response"}
+        )
         return {"messages": [reply]}
 
     def after_tools(state: MessagesState) -> str:
