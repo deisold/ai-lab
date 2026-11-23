@@ -47,7 +47,12 @@ def run_post_workflow(llm: ChatOpenAI, system_prompt: str, request: str) -> Link
         interrupted = False
         with ExitStack() as progress:
             if drafting:
-                progress.enter_context(model_progress("Drafting the post ..."))
+                message = (
+                    "Drafting the post ..."
+                    if post is None
+                    else "Applying suggestions to the post ..."
+                )
+                progress.enter_context(model_progress(message))
             for event in events:
                 if "writer" in event:
                     progress.close()
