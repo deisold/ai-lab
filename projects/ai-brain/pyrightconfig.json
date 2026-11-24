@@ -1,0 +1,9 @@
+{
+  "include": ["main.py", "ai_brain", "tests"],
+  "exclude": [".venv"],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "strict",
+  "reportUnnecessaryTypeIgnoreComment": "error",
+  "venvPath": ".",
+  "venv": ".venv"
+}

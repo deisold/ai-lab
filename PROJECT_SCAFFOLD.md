@@ -62,6 +62,21 @@ its inner Python package is not another project.
   dependencies directly declared. Prefer public framework APIs over manipulating
   generated chain internals. Avoid speculative abstractions and global clients.
 
+## Type safety and contracts
+
+- Use `TypedDict` for graph state and explicit partial node updates. Model required
+  keys accurately and check optional keys before access.
+- Give graph builders, nodes, application wiring and other functions explicit
+  parameter and return types, including test helpers.
+- Use Pydantic for validated application inputs and outputs; keep graph updates
+  lightweight and typed.
+- Run strict type checking on project code and tests. Handle framework typing
+  limitations narrowly, with an exact diagnostic and an adjacent explanation.
+  Never hide application type errors with `Any`, unchecked casts, blanket ignores
+  or globally relaxed checks. Remove framework exceptions when no longer needed.
+- Keep interfaces small and purposeful; do not add abstractions solely to satisfy
+  the checker.
+
 ## Optional Langfuse
 
 Use the official Langfuse skill and current framework-integration docs when adding

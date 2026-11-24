@@ -130,13 +130,17 @@ Future document uploads and MCP integrations must not require changes to the cor
 - Define `BrainService` and Pydantic request/response models.
 - Implement Python CLI chat.
 - Implement LangGraph parent orchestrator and separate Conversation Agent graph.
-- Maintain conversation context using in-memory checkpoints.
+- Maintain conversation context using in-memory checkpoints; only completed turns enter model history, and restart clears all conversations.
 - Integrate LM Studio through a configurable LLM provider.
 - Load agent instructions from Markdown files.
-- Implement a generic, dynamic skill registry without concrete skills.
-- Define the common knowledge ingestion contract and accept pasted text through the CLI.
+- Implement a generic, dynamic skill registry for discovery and on-demand Markdown loading, without concrete skills or model-callable tools.
+- Define the common knowledge ingestion contract and accept pasted text through the CLI. Validate input and explicitly report that it is not stored; defer training to Step 2.
+- Follow applicable project scaffold conventions for Python 3.12, configuration, entry points, documentation and verification. Concrete project requirements take precedence, including conversation checkpoints.
+- Keep future milestones at interface boundaries; do not implement their workflows or adapters in this step.
 
 **Result:** Working multi-agent-ready CLI application with extensible ingestion architecture. Knowledge persistence is not yet implemented.
+
+**Acceptance:** CLI startup/check connects to configured LM Studio, follow-up messages retain context, separate conversations remain isolated, failed turns are excluded from model history, skills can be discovered and loaded from Markdown, and pasted knowledge is clearly reported as unpersisted. Offline tests and type checking verify the foundation. Live checks require a configured local model.
 
 ### Step 2 — Knowledge Ingestion & Persistence
 
@@ -212,3 +216,18 @@ Future document uploads and MCP integrations must not require changes to the cor
 - **Measurable quality:** Evaluate retrieval and answer quality instead of relying solely on subjective chatbot responses.
 
 **Implementation rule:** Start with Step 1 only. Do not prematurely implement functionality assigned to later milestones. Maintain architectural compatibility with the complete target solution.
+
+## Type safety and contracts
+
+- Use `TypedDict` for graph state and explicit partial node updates. Model required
+  keys accurately and check optional keys before access.
+- Give graph builders, nodes, application wiring and other functions explicit
+  parameter and return types, including test helpers.
+- Use Pydantic for validated application inputs and outputs; keep graph updates
+  lightweight and typed.
+- Run strict type checking on project code and tests. Handle framework typing
+  limitations narrowly, with an exact diagnostic and an adjacent explanation.
+  Never hide application type errors with `Any`, unchecked casts, blanket ignores
+  or globally relaxed checks. Remove framework exceptions when no longer needed.
+- Keep interfaces small and purposeful; do not add abstractions solely to satisfy
+  the checker.
