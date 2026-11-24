@@ -20,6 +20,19 @@ Try `What's today's date, and what is 17 times 24?`, followed by `Double the res
 
 ## Project structure
 
+For development, install the type checker and run the full codebase checks from
+this project's root:
+
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/pyright --pythonpath .venv/bin/python main.py local_ai_agent tests
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+The type check covers both entry points, the application package, and tests.
+It requires no running model or Langfuse server. These commands also avoid
+depending on the editor's selected interpreter.
+
 ```text
 local_ai_agent/
   __main__.py                           # Module entry point

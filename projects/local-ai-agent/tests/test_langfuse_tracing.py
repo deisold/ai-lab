@@ -4,7 +4,7 @@ from functools import partial
 import json
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 from langchain_core.runnables import RunnableLambda
@@ -12,6 +12,7 @@ from langchain_core.callbacks import BaseCallbackHandler
 from langchain_openai import ChatOpenAI
 from langfuse import Langfuse
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from pydantic import SecretStr
 
 from local_ai_agent.integrations.langfuse_tracing import Tracing
 from local_ai_agent.interfaces.post_review_console import run_post_workflow
@@ -58,7 +59,7 @@ class TracingTests(unittest.TestCase):
             })
 
         with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-            llm = ChatOpenAI(api_key="test-key", model="gemma-4-e4b-it-heretic", http_client=client)
+            llm = ChatOpenAI(api_key=SecretStr("test-key"), model="gemma-4-e4b-it-heretic", http_client=client)
 
             def run(_):
                 draft = create_post(llm, "", "Write a post")
@@ -136,6 +137,7 @@ class TracingTests(unittest.TestCase):
             with patch("langfuse.Langfuse", partial(Langfuse, span_exporter=exporter)):
                 with Tracing.from_environment() as tracing:
                     with tracing.turn("First question", "test-session") as span:
+                        assert span is not None
                         result = RunnableLambda(lambda _: "Answer sk-root-test-secret").invoke(
                             "First question", config={"callbacks": tracing.callbacks})
                         span.update(output=result)
@@ -145,12 +147,22 @@ class TracingTests(unittest.TestCase):
         spans = exporter.get_finished_spans()
         roots = [span for span in spans if span.parent is None]
         self.assertEqual(len(roots), 2)
-        self.assertEqual(len({span.context.trace_id for span in roots}), 2)
-        self.assertEqual({span.attributes["session.id"] for span in roots}, {"test-session"})
+        trace_ids = []
+        for span in roots:
+            assert span.context is not None
+            assert span.attributes is not None
+            trace_ids.append(span.context.trace_id)
+            self.assertEqual(span.attributes["session.id"], "test-session")
+        self.assertEqual(len(set(trace_ids)), 2)
         successful = next(span for span in roots if span.status.status_code.name != "ERROR")
-        self.assertIn("First question", successful.attributes["langfuse.observation.input"])
-        self.assertIn("[REDACTED]", successful.attributes["langfuse.observation.output"])
-        self.assertNotIn("sk-root-test-secret", str([dict(span.attributes) for span in spans]))
+        assert successful.attributes is not None
+        recorded_input = successful.attributes["langfuse.observation.input"]
+        recorded_output = successful.attributes["langfuse.observation.output"]
+        assert isinstance(recorded_input, str)
+        assert isinstance(recorded_output, str)
+        self.assertIn("First question", recorded_input)
+        self.assertIn("[REDACTED]", recorded_output)
+        self.assertNotIn("sk-root-test-secret", str([dict(span.attributes or {}) for span in spans]))
         self.assertTrue(any(span.status.status_code.name == "ERROR" for span in roots))
 
     def test_revisions_and_selections_share_parent_trace(self):
@@ -172,8 +184,12 @@ class TracingTests(unittest.TestCase):
                                    return_value=assessment):
                             with patch("builtins.input", side_effect=["1", "n"]):
                                 with patch("builtins.print"):
-                                    parent = RunnableLambda(
-                                        lambda request: run_post_workflow(None, "", request, tracing=tracing))
+                                    def run_post(request: str) -> LinkedInPost:
+                                        return run_post_workflow(
+                                            MagicMock(spec=ChatOpenAI), "", request, tracing=tracing
+                                        )
+
+                                    parent = RunnableLambda(run_post)
                                     result = parent.invoke("Write a post", config={
                                         "callbacks": tracing.callbacks, "run_name": "chat-turn",
                                         "metadata": {"langfuse_session_id": "offline-session"}})
@@ -182,7 +198,11 @@ class TracingTests(unittest.TestCase):
 
         spans = exporter.get_finished_spans()
         self.assertTrue(spans)
-        self.assertEqual(len({span.context.trace_id for span in spans}), 1)
+        trace_ids = []
+        for span in spans:
+            assert span.context is not None
+            trace_ids.append(span.context.trace_id)
+        self.assertEqual(len(set(trace_ids)), 1)
         names = [span.name for span in spans]
         self.assertIn("chat-turn", names)
         self.assertEqual(names.count("writer"), 2)

@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from uuid import uuid4
 
 from langchain_openai import ChatOpenAI
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 
 from ..models.post_assessment import PostAssessment
@@ -41,7 +42,7 @@ def run_post_workflow(
 ) -> LinkedInPost:
     tracing = tracing if tracing is not None else Tracing()
     workflow = build_post_workflow(llm, system_prompt)
-    config = {"configurable": {"thread_id": uuid4().hex}, "recursion_limit": 100}
+    config: RunnableConfig = {"configurable": {"thread_id": uuid4().hex}, "recursion_limit": 100}
     pending = {"request": request}
     drafting = True
     post = None

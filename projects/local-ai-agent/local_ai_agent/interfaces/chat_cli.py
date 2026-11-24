@@ -34,6 +34,8 @@ def print_message(message: BaseMessage) -> None:
             if visible_calls:
                 print("Tool calls:", visible_calls)
         elif message.additional_kwargs.get("output_type") == "linkedin_post":
+            if not isinstance(message.content, str):
+                raise TypeError("Expected the accepted post as a JSON string.")
             print_post(LinkedInPost.model_validate_json(message.content))
         else:
             print("Agent:", message.content)
