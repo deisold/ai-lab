@@ -144,6 +144,8 @@ Future document uploads and MCP integrations must not require changes to the cor
 
 ### Step 2 — Knowledge Ingestion & Persistence
 
+**Current progress:** The document embedding protocol and LM Studio adapter are implemented, with independent configuration, batching and response validation. They are exposed by bootstrap; the Training workflow, persistence and CLI ingestion connection are still pending.
+
 **Goal:** Enable the application to learn and retain user-provided knowledge.
 
 - Implement LangGraph Training workflow.

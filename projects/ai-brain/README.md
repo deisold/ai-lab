@@ -1,6 +1,7 @@
 # Private Engineering Brain
 
-Step 1 foundation: local CLI conversation through a shared application service,
+Step 1 foundation, plus the first Step 2 embedding adapter: local CLI
+conversation through a shared application service,
 a LangGraph orchestrator and a separate Conversation Agent graph. Later milestones
 are described in [architecture.md](architecture.md).
 
@@ -104,3 +105,55 @@ and unspecified generics in optional cache/checkpointer/Command signatures. Each
 exception names its diagnostic and reason; argument and output type checking
 remain enabled. Unnecessary exceptions are treated as errors. No project-wide
 checks are disabled, and graph outputs are checked for a valid assistant reply.
+
+
+## Document embedding adapter
+
+`EmbeddingProvider` defines batch document embedding independently of LM Studio.
+`LMStudioEmbeddingProvider` implements it through `/v1/embeddings`, using the
+OpenAI-compatible SDK directly so text is sent without automatic token splitting.
+The composition root exposes it as `application.embeddings`; the CLI does not
+call it yet. `/learn` still does not persist or embed knowledge. The Training
+workflow and Qdrant integration remain to be implemented.
+
+Copy the `EMBEDDING_*` section from `.env.example` into an existing `.env` if
+needed. Defaults match the selected local model:
+
+```dotenv
+EMBEDDING_BASE_URL=http://localhost:1235/v1
+EMBEDDING_MODEL=text-embedding-nomic-embed-text-v1.5
+EMBEDDING_API_KEY=lm-studio
+EMBEDDING_TIMEOUT=120
+EMBEDDING_DIMENSIONS=768
+EMBEDDING_BATCH_SIZE=32
+EMBEDDING_DOCUMENT_PREFIX="search_document: "
+```
+
+Callers provide unprefixed, already chunked text. The adapter adds the document
+prefix, batches requests and restores result ordering using response indices.
+Every response must contain exactly one finite vector per input with the expected
+dimension; failures raise `EmbeddingError` or `EmbeddingResponseError` without
+returning partial results. Changing `EMBEDDING_DIMENSIONS` changes validation only;
+the adapter does not request dimension reduction or truncate vectors. Confirm the
+server output size before creating a Qdrant collection. Configure the prefix too
+if switching to a model with a different input convention.
+
+Chat and embedding configuration are independent. Constructing the embedding
+adapter performs no network requests, and each embedding call closes its SDK
+client afterward. `embed_query` and its `search_query:` prefix belong to Step 3.
+
+To check embeddings independently of chat, load the embedding model and run:
+
+```bash
+.venv/bin/python - <<'PYTHON'
+from ai_brain.config import load_embedding_settings
+from ai_brain.integrations.lm_studio_embeddings import LMStudioEmbeddingProvider
+
+provider = LMStudioEmbeddingProvider(load_embedding_settings())
+vectors = provider.embed_documents(["SQLite stores document metadata."])
+print(f"{provider.model_id}: {len(vectors)} vector, {len(vectors[0])} dimensions")
+PYTHON
+```
+
+References: [LM Studio embeddings](https://lmstudio.ai/docs/developer/openai-compat/embeddings),
+[Nomic model input conventions](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5).

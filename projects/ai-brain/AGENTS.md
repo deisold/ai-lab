@@ -11,6 +11,10 @@ secrets and environments out of Git. Agent instructions live in Markdown.
 Step 1 deliberately uses in-memory checkpoints for conversations. No state
 survives restart. No concrete skills or tools are shipped. Defer training,
 persistence, retrieval, HTTP/web clients, tracing and deployment to their milestones.
+The first Step 2 adapter is now available: EmbeddingProvider /
+LMStudioEmbeddingProvider supports document embeddings with independent
+EMBEDDING_* configuration. It is exposed by bootstrap but not used by /learn yet.
+Query embedding remains part of Step 3.
 
 ## Documentation
 

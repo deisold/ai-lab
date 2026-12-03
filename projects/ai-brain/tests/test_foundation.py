@@ -17,7 +17,8 @@ from ai_brain.workflows.orchestrator import build_orchestrator
 from ai_brain.repositories.skills import SkillRegistry
 from ai_brain.services.brain import BrainService
 from ai_brain.interfaces.chat_cli import chat_loop, main
-from ai_brain.config import Settings
+from ai_brain.config import EmbeddingSettings, Settings
+from ai_brain.integrations.lm_studio_embeddings import LMStudioEmbeddingProvider
 from ai_brain.workflows.state import final_answer
 
 
@@ -138,7 +139,7 @@ class FoundationTests(unittest.TestCase):
 
     def test_check_sends_exact_prompt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("ai_brain.interfaces.chat_cli.create_application", return_value=Application(self.service, self.provider, SkillRegistry(Path(tmp)))):
+            with patch("ai_brain.interfaces.chat_cli.create_application", return_value=Application(self.service, self.provider, SkillRegistry(Path(tmp)), LMStudioEmbeddingProvider(EmbeddingSettings()))):
                 with patch("sys.argv", ["ai_brain", "--check"]), patch("sys.stdout", new_callable=io.StringIO):
                     self.assertEqual(main(), 0)
         self.assertEqual([m.content for m in self.provider.calls[0]], ["What is your name?"])
