@@ -67,6 +67,11 @@ prints it. Loading does not execute code or automatically inject it into prompts
 No concrete skills or model-callable tools are bundled, so no tool routing is
 needed in Step 1.
 
+Conversation instructions describe the CLI commands and current learning limits.
+Each conversation model call includes a fresh inventory of installed skill names,
+so additions and removals are visible on the next turn without restarting. Skill
+bodies are not sent to the model, and the inventory is not stored in chat history.
+
 There is no training graph, retrieval, storage, API, web UI, tracing or deployment
 stack yet. Infrastructure remains shared outside this project.
 

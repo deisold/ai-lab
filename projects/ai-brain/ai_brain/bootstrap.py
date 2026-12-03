@@ -9,6 +9,7 @@ from .ports import BrainServiceProtocol, EmbeddingProvider, LLMProvider
 from .config import load_embedding_settings, load_settings
 from .integrations.lm_studio import LMStudioProvider
 from .integrations.lm_studio_embeddings import LMStudioEmbeddingProvider
+from .integrations.conversation import SkillAwareConversationProvider
 from .repositories.skills import SkillRegistry
 from .services.brain import BrainService
 from .system_prompt import load_conversation_instructions
@@ -25,8 +26,9 @@ class Application:
 
 def create_application() -> Application:
     provider = LMStudioProvider(load_settings())
-    graph = build_orchestrator(provider, load_conversation_instructions())
-    service = BrainService(graph)
     registry = SkillRegistry(Path(__file__).resolve().parent / "skills")
+    conversation_provider = SkillAwareConversationProvider(provider, registry)
+    graph = build_orchestrator(conversation_provider, load_conversation_instructions())
+    service = BrainService(graph)
     embeddings = LMStudioEmbeddingProvider(load_embedding_settings())
     return Application(service=service, provider=provider, skills=registry, embeddings=embeddings)
