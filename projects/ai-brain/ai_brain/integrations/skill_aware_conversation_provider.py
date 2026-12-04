@@ -8,8 +8,8 @@ from collections.abc import Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
 
-from ..ports import LLMProvider
-from ..repositories.skills import SkillRegistry
+from ..ports.llm_provider import LLMProvider
+from ..repositories.skill_registry import SkillRegistry
 
 
 class SkillAwareConversationProvider:

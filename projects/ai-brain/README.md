@@ -1,8 +1,8 @@
 # Private Engineering Brain
 
-Step 1 foundation, plus the first Step 2 embedding adapter: local CLI
-conversation through a shared application service,
-a LangGraph orchestrator and a separate Conversation Agent graph. Later milestones
+Steps 1 and 2: local CLI conversation and persistent knowledge ingestion through
+a shared application service, a LangGraph conversation orchestrator, and a separate
+Training workflow. Later milestones
 are described in [architecture.md](architecture.md).
 
 ## Setup
@@ -40,9 +40,9 @@ Launch from any directory:
 
 Both startup paths send exactly `What is your name?` and print the reply before
 chatting; `--check` exits after that reply. The check is excluded from chat history.
-Use `/help`, `/new`, `/quit`, `/skills`, `/skill NAME`, and `/learn`.
-Finish multiline pasted knowledge with `/end` on a line of its own. The application
-validates it and reports that it was **not saved**. Training starts in Step 2.
+Use `/help`, `/new`, `/quit`, `/skills`, `/skill NAME`, `/learn [SOURCE]`, and
+`/forget DOCUMENT_ID`. Finish multiline pasted knowledge with `/end` on a line of
+its own. `/learn` chunks, embeds, and saves it; see the storage setup below.
 
 Conversation history uses in-memory LangGraph checkpoints keyed by conversation ID.
 Only completed turns enter message history. Failed input can appear in transient
@@ -53,12 +53,16 @@ foundation; long conversations may exceed the configured model's context window.
 ## Boundaries
 
 - `interfaces/`: terminal interaction only.
-- `ports.py`, `models/`: service/provider interfaces and Pydantic contracts.
+- `ports/`, `models/`: service/provider interfaces and Pydantic contracts.
 - `services/`: shared application service; clients do not invoke graphs directly.
-- `workflows/`: parent orchestration and independent conversation graph.
+- `workflows/`: conversation orchestration and independent conversation/Training graphs.
 - `integrations/`: LM Studio adapter; `bootstrap.py` wires dependencies.
 - `prompts/conversation.md`: external agent instructions, read at startup.
-- `repositories/skills.py`: on-demand Markdown skill discovery and loading.
+- `repositories/skill_registry.py`: on-demand Markdown skill discovery and loading.
+- `persistence/`: SQLite engine, sessions, and SQLAlchemy models.
+- `repositories/document_repository.py`: SQLite document version operations.
+- `integrations/qdrant_vector_store.py`: Qdrant collections and vector operations.
+- `repositories/knowledge_repository.py`: coordinates document versions and vector storage.
 
 The registry starts empty. To add a skill later, create
 `ai_brain/skills/<skill-name>/SKILL.md` using lowercase letters, digits, hyphens or
@@ -72,8 +76,69 @@ Each conversation model call includes a fresh inventory of installed skill names
 so additions and removals are visible on the next turn without restarting. Skill
 bodies are not sent to the model, and the inventory is not stored in chat history.
 
-There is no training graph, retrieval, storage, API, web UI, tracing or deployment
-stack yet. Infrastructure remains shared outside this project.
+Retrieval, API, web UI, tracing and application deployment remain future milestones.
+Infrastructure remains shared outside this project.
+
+## Learn and persist knowledge
+
+Start the existing shared Qdrant service from this project directory:
+
+```bash
+docker compose -f ../../infra/qdrant/docker-compose.yml up -d
+```
+
+Load the configured embedding model in LM Studio as well as the chat model.
+Install updated dependencies with `.venv/bin/python -m pip install -r requirements-dev.txt`.
+Existing `.env` files can use these defaults or override them:
+
+```dotenv
+KNOWLEDGE_SQLITE_PATH=data/knowledge.sqlite3
+QDRANT_URL=http://localhost:6333
+QDRANT_API_KEY=
+QDRANT_COLLECTION=ai_brain_documents
+QDRANT_TIMEOUT=30
+CHUNK_SIZE=1200
+CHUNK_OVERLAP=150
+```
+
+In the running CLI, enter `/learn spreerad`, paste the contents of
+`docs/berlin-business-training.md`, and enter `/end` on its own line. Successful
+ingestion prints the document UUID, version, source identifier, and chunk count.
+Use `/learn spreerad` again with revised text to update that source. Plain `/learn`
+generates a new source identifier every time. Python callers can also pass source
+metadata and project context through `KnowledgeInput` to `BrainService.ingest`.
+Document identity consists of project context, source type, and source identifier.
+
+SQLite stores source text, metadata, chunk text, hashes, version history, model
+details, and indexing status. Qdrant stores chunk vectors and source payloads.
+The collection name adds a fingerprint of embedding model, dimensions, and task
+prefix to `QDRANT_COLLECTION`, keeping incompatible embedding spaces separate.
+Inspect vectors at `http://localhost:6333/dashboard`.
+
+Chunking uses overlapping character windows, not token counts; reduce `CHUNK_SIZE`
+for embedding models with small input limits. Data survives application restart;
+the default SQLite directory `data/` is Git-ignored. Relative SQLite paths resolve
+from this project root. Storage connections are opened only during ingestion or
+deletion, so chat and `--check` do not require Qdrant.
+
+To delete a document and every stored version, use `/forget DOCUMENT_ID`, replacing
+the ID with the UUID printed after ingestion. This removes its SQLite records and
+Qdrant points, including older or partially indexed versions.
+
+Indexing records are staged before Qdrant writes and marked `ready` only after
+all writes are confirmed. A failed embedding call writes nothing to storage.
+Failed/interrupted indexing can leave `failed`/`indexing` records and partial
+vectors; the previous ready version remains available. Retry with the same source
+to publish a new version and clean up older vectors. If cleanup alone fails, the
+success message reports that it is pending. SQLite and Qdrant do not share an
+atomic transaction. A lock file alongside the SQLite database serializes knowledge
+writes across local processes while SQLite transactions stay short. Interrupted
+deletion leaves `deleting` records; retry
+`/forget` with the same document ID. A future retrieval adapter must use only the
+latest ready version for each document, excluding all other indexing states.
+
+Saving knowledge does not change model weights or add it to chat context.
+**Chat cannot answer from saved knowledge yet; retrieval belongs to Step 3.**
 
 ## Verification
 
@@ -117,9 +182,8 @@ checks are disabled, and graph outputs are checked for a valid assistant reply.
 `EmbeddingProvider` defines batch document embedding independently of LM Studio.
 `LMStudioEmbeddingProvider` implements it through `/v1/embeddings`, using the
 OpenAI-compatible SDK directly so text is sent without automatic token splitting.
-The composition root exposes it as `application.embeddings`; the CLI does not
-call it yet. `/learn` still does not persist or embed knowledge. The Training
-workflow and Qdrant integration remain to be implemented.
+The composition root exposes it as `application.embeddings` and injects it into
+the Training workflow used by `/learn`.
 
 Copy the `EMBEDDING_*` section from `.env.example` into an existing `.env` if
 needed. Defaults match the selected local model:
@@ -151,8 +215,8 @@ To check embeddings independently of chat, load the embedding model and run:
 
 ```bash
 .venv/bin/python - <<'PYTHON'
-from ai_brain.config import load_embedding_settings
-from ai_brain.integrations.lm_studio_embeddings import LMStudioEmbeddingProvider
+from ai_brain.config.embedding_settings import load_embedding_settings
+from ai_brain.integrations.lm_studio.lm_studio_embedding_provider import LMStudioEmbeddingProvider
 
 provider = LMStudioEmbeddingProvider(load_embedding_settings())
 vectors = provider.embed_documents(["SQLite stores document metadata."])
@@ -161,4 +225,6 @@ PYTHON
 ```
 
 References: [LM Studio embeddings](https://lmstudio.ai/docs/developer/openai-compat/embeddings),
-[Nomic model input conventions](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5).
+[Nomic model input conventions](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5),
+[SQLAlchemy ORM](https://docs.sqlalchemy.org/en/20/orm/quickstart.html),
+[Qdrant points](https://qdrant.tech/documentation/concepts/points/).

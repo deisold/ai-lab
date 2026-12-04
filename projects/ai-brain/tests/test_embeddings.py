@@ -10,18 +10,14 @@ import unittest
 from unittest.mock import patch
 import httpx2 as httpx
 from openai import OpenAI
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 from ai_brain.bootstrap import create_application
-from ai_brain.config import EmbeddingSettings, load_embedding_settings
-from ai_brain.errors import EmbeddingError, EmbeddingResponseError
-from ai_brain.integrations.lm_studio_embeddings import LMStudioEmbeddingProvider
-from ai_brain.ports import EmbeddingProvider
-
-
-class EmbeddingRequest(BaseModel):
-    model: str
-    input: list[str]
-    encoding_format: str
+from ai_brain.config.embedding_settings import EmbeddingSettings, load_embedding_settings
+from ai_brain.errors.embedding_error import EmbeddingError
+from ai_brain.errors.embedding_response_error import EmbeddingResponseError
+from ai_brain.integrations.lm_studio.lm_studio_embedding_provider import LMStudioEmbeddingProvider
+from ai_brain.ports.embedding_provider import EmbeddingProvider
+from tests.embedding_request import EmbeddingRequest
 
 
 def response_payload(entries: list[dict[str, object]]) -> dict[str, object]:
@@ -35,7 +31,7 @@ def entry(index: int, vector: list[float]) -> dict[str, object]:
     return {"object": "embedding", "index": index, "embedding": vector}
 
 
-class EmbeddingTests(unittest.TestCase):
+class TestEmbeddings(unittest.TestCase):
     def run_with_transport(
         self,
         handler: Callable[[httpx.Request], httpx.Response],
@@ -49,7 +45,7 @@ class EmbeddingTests(unittest.TestCase):
             http_client=httpx.Client(transport=httpx.MockTransport(handler)),
         )
         self.addCleanup(client.close)
-        with patch("ai_brain.integrations.lm_studio_embeddings.OpenAI", return_value=client):
+        with patch("ai_brain.integrations.lm_studio.lm_studio_embedding_provider.OpenAI", return_value=client):
             provider: EmbeddingProvider = LMStudioEmbeddingProvider(settings)
             return provider.embed_documents(texts)
 
@@ -73,7 +69,7 @@ class EmbeddingTests(unittest.TestCase):
 
     def test_empty_or_blank_input_does_not_contact_server(self) -> None:
         provider = LMStudioEmbeddingProvider(EmbeddingSettings())
-        with patch("ai_brain.integrations.lm_studio_embeddings.OpenAI") as client:
+        with patch("ai_brain.integrations.lm_studio.lm_studio_embedding_provider.OpenAI") as client:
             self.assertEqual(provider.embed_documents([]), [])
             with self.assertRaises(ValueError):
                 provider.embed_documents(["valid", "  "])
@@ -181,7 +177,7 @@ class EmbeddingTests(unittest.TestCase):
 
     def test_bootstrap_constructs_embedding_adapter_without_network(self) -> None:
         with patch.dict(os.environ, {"LM_STUDIO_MODEL": "chat-test"}):
-            with patch("ai_brain.integrations.lm_studio_embeddings.OpenAI") as client:
+            with patch("ai_brain.integrations.lm_studio.lm_studio_embedding_provider.OpenAI") as client:
                 application = create_application()
         self.assertIsInstance(application.embeddings, LMStudioEmbeddingProvider)
         client.assert_not_called()

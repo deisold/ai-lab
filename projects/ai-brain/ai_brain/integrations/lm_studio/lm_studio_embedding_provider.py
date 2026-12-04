@@ -8,22 +8,11 @@ only when embedding is requested; each call closes its client afterward.
 from collections.abc import Sequence
 from json import JSONDecodeError
 from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, ValidationError
-from ..config import EmbeddingSettings
-from ..errors import EmbeddingError, EmbeddingResponseError
-
-
-class _EmbeddingItem(BaseModel):
-    model_config = ConfigDict(strict=True)
-
-    index: int = Field(ge=0)
-    embedding: list[FiniteFloat] = Field(min_length=1)
-
-
-class _EmbeddingBatch(BaseModel):
-    model_config = ConfigDict(strict=True)
-
-    data: list[_EmbeddingItem]
+from pydantic import ValidationError
+from ...config.embedding_settings import EmbeddingSettings
+from ...errors.embedding_error import EmbeddingError
+from ...errors.embedding_response_error import EmbeddingResponseError
+from .models.embedding_batch import EmbeddingBatch
 
 
 class LMStudioEmbeddingProvider:
@@ -65,7 +54,7 @@ class LMStudioEmbeddingProvider:
                     )
                     # SDK responses are typed, but a local compatible server is still
                     # an external boundary: validate its actual data before use.
-                    validated = _EmbeddingBatch.model_validate(response, from_attributes=True)
+                    validated = EmbeddingBatch.model_validate(response, from_attributes=True)
                     if len(validated.data) != len(batch) or {
                         item.index for item in validated.data
                     } != set(range(len(batch))):

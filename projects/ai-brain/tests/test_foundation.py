@@ -3,38 +3,29 @@
 Cover conversation history, failure handling, skill loading, application
 contracts and CLI behavior without requiring a running LM Studio server."""
 
-from collections.abc import Sequence
 import io
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage
 from pydantic import ValidationError
-from ai_brain.models.contracts import ChatRequest, ChatResponse, KnowledgeInput
-from ai_brain.bootstrap import Application
-from ai_brain.workflows.orchestrator import build_orchestrator
-from ai_brain.repositories.skills import SkillRegistry
-from ai_brain.services.brain import BrainService
+from ai_brain.models.chat_request import ChatRequest
+from ai_brain.models.chat_response import ChatResponse
+from ai_brain.models.knowledge_input import KnowledgeInput
+from ai_brain.application import Application
+from ai_brain.workflows.orchestrator.graph import build_orchestrator
+from ai_brain.repositories.skill_registry import SkillRegistry
+from ai_brain.services.brain_service import BrainService
 from ai_brain.interfaces.chat_cli import chat_loop, main
-from ai_brain.config import EmbeddingSettings, Settings
-from ai_brain.integrations.lm_studio_embeddings import LMStudioEmbeddingProvider
+from ai_brain.config.embedding_settings import EmbeddingSettings
+from ai_brain.config.settings import Settings
+from ai_brain.integrations.lm_studio.lm_studio_embedding_provider import LMStudioEmbeddingProvider
 from ai_brain.workflows.state import final_answer
+from tests.fake_provider import FakeProvider
 
 
-class FakeProvider:
-    def __init__(self) -> None:
-        self.calls: list[list[BaseMessage]] = []
-        self.fail = False
-
-    def reply(self, messages: Sequence[BaseMessage]) -> AIMessage:
-        self.calls.append(list(messages))
-        if self.fail:
-            raise RuntimeError("Offline failure")
-        return AIMessage(content="Reply " + str(len(self.calls)))
-
-
-class FoundationTests(unittest.TestCase):
+class TestFoundation(unittest.TestCase):
     def setUp(self) -> None:
         self.provider = FakeProvider()
         self.service = BrainService(build_orchestrator(self.provider, "Test instructions"))

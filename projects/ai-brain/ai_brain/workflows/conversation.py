@@ -7,8 +7,9 @@ from langchain_core.messages import SystemMessage
 # LangGraph ships inline annotations but no py.typed marker for this namespace.
 from langgraph.graph import END, START, MessagesState  # pyright: ignore[reportMissingTypeStubs]
 from langgraph.graph.state import CompiledStateGraph, StateGraph  # pyright: ignore[reportMissingTypeStubs]
-from ..ports import LLMProvider
-from .state import MessageUpdate, final_answer
+from ..ports.llm_provider import LLMProvider
+from .message_update import MessageUpdate
+from .state import final_answer
 
 ConversationGraph = CompiledStateGraph[MessagesState, None, MessagesState, MessagesState]
 

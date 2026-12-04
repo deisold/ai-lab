@@ -8,13 +8,14 @@ out of services and graphs. Configure LM Studio explicitly; never fall back to a
 cloud provider. Read project-root .env with shell values taking precedence. Keep
 secrets and environments out of Git. Agent instructions live in Markdown.
 
-Step 1 deliberately uses in-memory checkpoints for conversations. No state
-survives restart. No concrete skills or tools are shipped. Defer training,
-persistence, retrieval, HTTP/web clients, tracing and deployment to their milestones.
-The first Step 2 adapter is now available: EmbeddingProvider /
-LMStudioEmbeddingProvider supports document embeddings with independent
-EMBEDDING_* configuration. It is exposed by bootstrap but not used by /learn yet.
-Query embedding remains part of Step 3.
+Conversations deliberately use in-memory checkpoints and do not survive restart.
+No concrete skills or tools are shipped. Step 2 adds a separate LangGraph Training
+workflow: /learn chunks text, uses LMStudioEmbeddingProvider with independent
+EMBEDDING_* configuration, and persists versioned documents through SQLAlchemy /
+SQLite and vectors in the shared Qdrant Docker service. /learn SOURCE updates a
+source; /forget DOCUMENT_ID deletes its stored versions and vectors. Storage is
+opened lazily. Query embedding and retrieval remain Step 3; HTTP/web clients,
+tracing and deployment remain deferred to their milestones.
 
 ## Documentation
 

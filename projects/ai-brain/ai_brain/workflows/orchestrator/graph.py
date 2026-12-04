@@ -8,9 +8,12 @@ from langgraph.checkpoint.memory import InMemorySaver
 # LangGraph ships inline annotations but no py.typed marker for this namespace.
 from langgraph.graph import END, START, MessagesState  # pyright: ignore[reportMissingTypeStubs]
 from langgraph.graph.state import CompiledStateGraph, StateGraph  # pyright: ignore[reportMissingTypeStubs]
-from ..ports import LLMProvider
-from .conversation import build_conversation_graph
-from .state import BrainInput, BrainState, MessageUpdate, final_answer
+from ...ports.llm_provider import LLMProvider
+from ..conversation import build_conversation_graph
+from .models.brain_input import BrainInput
+from .models.brain_state import BrainState
+from ..message_update import MessageUpdate
+from ..state import final_answer
 
 BrainGraph = CompiledStateGraph[BrainState, None, BrainInput, MessagesState]
 

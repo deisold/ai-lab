@@ -144,13 +144,13 @@ Future document uploads and MCP integrations must not require changes to the cor
 
 ### Step 2 — Knowledge Ingestion & Persistence
 
-**Current progress:** The document embedding protocol and LM Studio adapter are implemented, with independent configuration, batching and response validation. They are exposed by bootstrap; the Training workflow, persistence and CLI ingestion connection are still pending.
+**Current progress:** The CLI invokes a separate LangGraph Training workflow through BrainService: character chunking, local LM Studio embeddings, versioned SQLite/SQLAlchemy document metadata, and vector storage in the shared Qdrant Docker service. `/learn SOURCE` updates a source and `/forget DOCUMENT_ID` deletes its versions and vectors. Query embedding and retrieval remain Step 3. Chat history still lives only in memory.
 
 **Goal:** Enable the application to learn and retain user-provided knowledge.
 
 - Implement LangGraph Training workflow.
 - Add SQLite and SQLAlchemy for document metadata.
-- Add Qdrant Local for vector storage.
+- Connect the shared local Qdrant Docker service for vector storage.
 - Implement text chunking and locally generated embeddings.
 - Store knowledge with project and source metadata.
 - Support updating and deleting indexed knowledge.
@@ -211,13 +211,29 @@ Future document uploads and MCP integrations must not require changes to the cor
 
 - **Incremental:** Each implementation step builds on the previous one and remains independently testable.
 - **Modular:** Agents, workflows, clients, storage and inference are loosely coupled.
+- **One class per file:** A Python file may define at most one class, including
+  helper classes, Pydantic and SQLAlchemy models, protocols, enums, typed graph
+  state, and test classes. The filename must match the class name in snake_case.
+  For example, `KnowledgeRepository` belongs in `knowledge_repository.py`.
+  Group related classes in packages with a separate file for each class.
+- **Model ownership:** Reserve top-level `ai_brain/models/` for application
+  contracts shared across boundaries. Place adapter-specific schemas, workflow
+  state, and database mappings with the component that defines them. When
+  sibling components share an internal model, keep it in their common package.
+- **Dependency wiring:** In `bootstrap.py`, use named arguments when constructing
+  application components and calling graph builders. Declare the protocol type
+  where a concrete dependency is bound to an application port.
+- **Protocol naming:** When a protocol and a concrete class represent the same
+  component, use the same base name with a `Protocol` suffix on the interface.
+  Declare the relationship in the concrete class header, for example
+  `class KnowledgeRepository(KnowledgeRepositoryProtocol)`.
 - **Extensible:** Additional clients, knowledge sources, tools and skills can be introduced without redesigning the core.
-- **Local-first:** Develop natively on macOS without Docker, using LM Studio, SQLite and Qdrant Local.
+- **Local-first:** Run Python, LM Studio and SQLite natively on macOS; use the shared Qdrant Docker service for vectors.
 - **Deployment-ready:** Support migration to standalone services through configuration and adapters.
 - **Minimal complexity:** Implement only what each milestone requires.
 - **Measurable quality:** Evaluate retrieval and answer quality instead of relying solely on subjective chatbot responses.
 
-**Implementation rule:** Start with Step 1 only. Do not prematurely implement functionality assigned to later milestones. Maintain architectural compatibility with the complete target solution.
+**Implementation rule:** Implement only the requested milestone. Steps 1 and 2 are available; do not prematurely implement retrieval or other later milestones. Maintain architectural compatibility with the complete target solution.
 
 ## Type safety and contracts
 

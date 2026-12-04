@@ -6,7 +6,7 @@ assistant messages to workflows. Keep terminal interaction outside this adapter.
 from collections.abc import Sequence
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_openai import ChatOpenAI
-from ..config import Settings
+from ...config.settings import Settings
 
 
 class LMStudioProvider:
