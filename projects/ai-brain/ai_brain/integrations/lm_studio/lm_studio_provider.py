@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_openai import ChatOpenAI
 from ...config.settings import Settings
+from ...models.knowledge_search_request import KnowledgeSearchRequest
 
 
 class LMStudioProvider:
@@ -17,5 +18,11 @@ class LMStudioProvider:
             max_retries=0, temperature=0.2,
         )
 
-    def reply(self, messages: Sequence[BaseMessage]) -> AIMessage:
+    def reply(
+        self, messages: Sequence[BaseMessage], *, allow_knowledge_search: bool = False,
+    ) -> AIMessage:
+        if allow_knowledge_search:
+            # LangChain's unused tool_choice dict and response_format type parameters are unspecified.
+            with_search = self._client.bind_tools([KnowledgeSearchRequest])  # pyright: ignore[reportUnknownMemberType]
+            return with_search.invoke(list(messages))
         return self._client.invoke(list(messages))

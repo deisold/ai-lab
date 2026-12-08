@@ -144,7 +144,7 @@ Future document uploads and MCP integrations must not require changes to the cor
 
 ### Step 2 — Knowledge Ingestion & Persistence
 
-**Current progress:** The CLI invokes a separate LangGraph Training workflow through BrainService: character chunking, local LM Studio embeddings, versioned SQLite/SQLAlchemy document metadata, and vector storage in the shared Qdrant Docker service. `/learn SOURCE` updates a source and `/forget DOCUMENT_ID` deletes its versions and vectors. Query embedding and retrieval remain Step 3. Chat history still lives only in memory.
+**Current progress:** The CLI invokes a separate LangGraph Training workflow through BrainService: character chunking, local LM Studio embeddings, versioned SQLite/SQLAlchemy document metadata, and vector storage in the shared Qdrant Docker service. `/learn SOURCE` updates a source and `/forget DOCUMENT_ID` deletes its versions and vectors. Chat history still lives only in memory.
 
 **Goal:** Enable the application to learn and retain user-provided knowledge.
 
@@ -162,13 +162,19 @@ Future document uploads and MCP integrations must not require changes to the cor
 
 **Goal:** Retrieve relevant knowledge and generate reliable, grounded answers.
 
-- Implement LangGraph Retrieval Agent.
-- Implement dense semantic search.
+**First increment:** The existing Conversation Agent decides whether a normal
+chat turn requires a read-only knowledge search. It uses conversation context
+and an optional Markdown role briefing to formulate the query. The graph invokes
+`RetrievalService` for one search per turn. The service delegates query embedding
+and Qdrant search to adapters and limits results to the latest ready versions in
+SQLite. The agent answers with verified source identifiers or reports insufficient
+evidence. Chat history keeps only the completed exchange.
+
+**Remaining Step 3 work**
+
 - Add BM25 lexical retrieval.
 - Combine retrieval methods through Hybrid Search and RRF.
 - Add local Cross-Encoder Reranking.
-- Generate answers through LM Studio using retrieved context.
-- Include source citations and insufficient-evidence handling.
 - Make retrieval strategies configurable for comparison.
 
 **Result:** A functional knowledge assistant with advanced retrieval and explainable answers.
@@ -233,7 +239,9 @@ Future document uploads and MCP integrations must not require changes to the cor
 - **Minimal complexity:** Implement only what each milestone requires.
 - **Measurable quality:** Evaluate retrieval and answer quality instead of relying solely on subjective chatbot responses.
 
-**Implementation rule:** Implement only the requested milestone. Steps 1 and 2 are available; do not prematurely implement retrieval or other later milestones. Maintain architectural compatibility with the complete target solution.
+**Implementation rule:** Implement only the requested milestone or increment.
+Steps 1 and 2 and the first dense retrieval increment of Step 3 are available.
+Maintain architectural compatibility with the complete target solution.
 
 ## Type safety and contracts
 

@@ -1,4 +1,4 @@
-"""Store and remove versioned document vectors through the local Qdrant API."""
+"""Store, search, and remove versioned document vectors in local Qdrant."""
 
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
@@ -9,11 +9,13 @@ from uuid import UUID, uuid5
 
 from qdrant_client import QdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
+from pydantic import ValidationError
 
 from ..config.embedding_settings import EmbeddingSettings
 from ..config.knowledge_settings import KnowledgeSettings
 from ..errors.knowledge_storage_error import KnowledgeStorageError
 from ..models.knowledge_input import KnowledgeInput
+from ..models.retrieved_passage import RetrievedPassage
 
 _BATCH_SIZE = 64
 
@@ -70,15 +72,37 @@ class QdrantVectorStore:
                 if result.status != models.UpdateStatus.COMPLETED:
                     raise KnowledgeStorageError("Qdrant did not confirm indexing; retry ingestion")
 
-    def delete(self, collection: str, document_id: str, version: int) -> None:
+    def search(self, vector: list[float], versions: dict[str, int], limit: int) -> list[RetrievedPassage]:
+        if not versions:
+            return []
+        version_filters: list[models.Condition] = [
+            self._version_filter(document_id, version) for document_id, version in versions.items()
+        ]
+        with self._client() as client:
+            points = client.query_points(
+                collection_name=self.collection,
+                query=vector,
+                query_filter=models.Filter(should=version_filters),
+                with_payload=["document_id", "source_identifier", "version", "chunk_index", "text"],
+                limit=limit,
+            ).points
+        try:
+            return [RetrievedPassage.model_validate(point.payload) for point in points]
+        except ValidationError as exc:
+            raise KnowledgeStorageError("Qdrant returned a passage without valid source metadata.") from exc
+
+    @staticmethod
+    def _version_filter(document_id: str, version: int) -> models.Filter:
         document_match = models.FieldCondition(
             key="document_id", match=models.MatchValue(value=document_id),
         )
         version_match = models.FieldCondition(
             key="version", match=models.MatchValue(value=version),
         )
-        selector = models.FilterSelector(filter=models.Filter(must=[document_match, version_match]))
+        return models.Filter(must=[document_match, version_match])
 
+    def delete(self, collection: str, document_id: str, version: int) -> None:
+        selector = models.FilterSelector(filter=self._version_filter(document_id, version))
         with self._client() as client:
             if not client.collection_exists(collection):
                 return

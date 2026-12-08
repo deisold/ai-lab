@@ -1,8 +1,7 @@
 # Private Engineering Brain
 
-Steps 1 and 2: local CLI conversation and persistent knowledge ingestion through
-a shared application service, a LangGraph conversation orchestrator, and a separate
-Training workflow. Later milestones
+Local CLI conversation, persistent knowledge ingestion, and on-demand semantic
+search through a shared application service and LangGraph workflows. Later milestones
 are described in [architecture.md](architecture.md).
 
 ## Setup
@@ -16,7 +15,8 @@ python3.12 -m venv .venv
 cp .env.example .env
 ```
 
-Start the LM Studio local server and load a chat model. Set `LM_STUDIO_MODEL` in
+Start the LM Studio local server and load a chat model that supports function
+calling. Set `LM_STUDIO_MODEL` in
 `.env` to its exact identifier. The example uses `gemma-4-e4b-it-heretic`,
 matching the existing `local-ai-agent` project. The default explicit endpoint is
 `http://localhost:1235/v1`; `LM_STUDIO_API_KEY` defaults to the placeholder
@@ -55,6 +55,7 @@ foundation; long conversations may exceed the configured model's context window.
 - `interfaces/`: terminal interaction only.
 - `ports/`, `models/`: service/provider interfaces and Pydantic contracts.
 - `services/`: shared application service; clients do not invoke graphs directly.
+- `services/retrieval_service.py`: query embedding and search across currently published versions.
 - `workflows/`: conversation orchestration and independent conversation/Training graphs.
 - `integrations/`: LM Studio adapter; `bootstrap.py` wires dependencies.
 - `prompts/conversation.md`: external agent instructions, read at startup.
@@ -68,15 +69,15 @@ The registry starts empty. To add a skill later, create
 `ai_brain/skills/<skill-name>/SKILL.md` using lowercase letters, digits, hyphens or
 underscores. `/skills` discovers it without restarting; `/skill NAME` loads and
 prints it. Loading does not execute code or automatically inject it into prompts.
-No concrete skills or model-callable tools are bundled, so no tool routing is
-needed in Step 1.
+No concrete skills are bundled. The conversation agent has one read-only tool,
+`search_knowledge`, which is independent of the skill registry.
 
 Conversation instructions describe the CLI commands and current learning limits.
 Each conversation model call includes a fresh inventory of installed skill names,
 so additions and removals are visible on the next turn without restarting. Skill
 bodies are not sent to the model, and the inventory is not stored in chat history.
 
-Retrieval, API, web UI, tracing and application deployment remain future milestones.
+Hybrid retrieval, API, web UI, tracing and application deployment remain future milestones.
 Infrastructure remains shared outside this project.
 
 ## Learn and persist knowledge
@@ -118,8 +119,8 @@ Inspect vectors at `http://localhost:6333/dashboard`.
 Chunking uses overlapping character windows, not token counts; reduce `CHUNK_SIZE`
 for embedding models with small input limits. Data survives application restart;
 the default SQLite directory `data/` is Git-ignored. Relative SQLite paths resolve
-from this project root. Storage connections are opened only during ingestion or
-deletion, so chat and `--check` do not require Qdrant.
+from this project root. Storage connects when ingesting, deleting, or searching.
+Ordinary replies that require no search and `--check` do not need Qdrant.
 
 To delete a document and every stored version, use `/forget DOCUMENT_ID`, replacing
 the ID with the UUID printed after ingestion. This removes its SQLite records and
@@ -134,11 +135,24 @@ success message reports that it is pending. SQLite and Qdrant do not share an
 atomic transaction. A lock file alongside the SQLite database serializes knowledge
 writes across local processes while SQLite transactions stay short. Interrupted
 deletion leaves `deleting` records; retry
-`/forget` with the same document ID. A future retrieval adapter must use only the
-latest ready version for each document, excluding all other indexing states.
+`/forget` with the same document ID. Searching uses only the latest ready version
+for each document in the current embedding collection.
 
-Saving knowledge does not change model weights or add it to chat context.
-**Chat cannot answer from saved knowledge yet; retrieval belongs to Step 3.**
+## Ask about saved knowledge
+
+Ask questions in normal chat. The Conversation Agent decides when to search and
+uses the conversation history to write a standalone query for follow-ups. When
+it searches, it can cite the source, version, and chunk. If the saved passages
+are insufficient, the reply says so. Search uses dense embeddings; BM25, hybrid
+ranking, and reranking are later Step 3 work.
+
+To try the SpreeRad example, save `docs/berlin-business-training.md` with
+`/learn spreerad`. Then ask “How much is a full service at SpreeRad?” in normal
+chat. To have the agent represent the shop for the whole session, set
+`CONVERSATION_BRIEFING_PATH=ai_brain/prompts/spreerad.md` in `.env` and restart the
+CLI. The briefing sets the role; prices and policies come from saved documents.
+The briefing is an instruction, and all current documents in the configured
+knowledge database and collection are searchable.
 
 ## Verification
 
@@ -196,6 +210,7 @@ EMBEDDING_TIMEOUT=120
 EMBEDDING_DIMENSIONS=768
 EMBEDDING_BATCH_SIZE=32
 EMBEDDING_DOCUMENT_PREFIX="search_document: "
+EMBEDDING_QUERY_PREFIX="search_query: "
 ```
 
 Callers provide unprefixed, already chunked text. The adapter adds the document
@@ -209,7 +224,7 @@ if switching to a model with a different input convention.
 
 Chat and embedding configuration are independent. Constructing the embedding
 adapter performs no network requests, and each embedding call closes its SDK
-client afterward. `embed_query` and its `search_query:` prefix belong to Step 3.
+client afterward. `embed_query` uses the independently configured query prefix.
 
 To check embeddings independently of chat, load the embedding model and run:
 

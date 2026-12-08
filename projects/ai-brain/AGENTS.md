@@ -9,13 +9,16 @@ cloud provider. Read project-root .env with shell values taking precedence. Keep
 secrets and environments out of Git. Agent instructions live in Markdown.
 
 Conversations deliberately use in-memory checkpoints and do not survive restart.
-No concrete skills or tools are shipped. Step 2 adds a separate LangGraph Training
+No concrete skills are shipped. Step 2 adds a separate LangGraph Training
 workflow: /learn chunks text, uses LMStudioEmbeddingProvider with independent
 EMBEDDING_* configuration, and persists versioned documents through SQLAlchemy /
 SQLite and vectors in the shared Qdrant Docker service. /learn SOURCE updates a
 source; /forget DOCUMENT_ID deletes its stored versions and vectors. Storage is
-opened lazily. Query embedding and retrieval remain Step 3; HTTP/web clients,
-tracing and deployment remain deferred to their milestones.
+opened lazily. Step 3 starts with one read-only knowledge search tool in normal
+chat. The Conversation Agent decides when to search, and RetrievalService
+coordinates query embeddings and a Qdrant search of the latest ready versions.
+Defer BM25, hybrid search, fusion, and reranking until their requested increments.
+HTTP/web clients, tracing, and deployment remain deferred to their milestones.
 
 ## Documentation
 

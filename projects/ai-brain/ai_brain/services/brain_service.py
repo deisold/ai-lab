@@ -40,9 +40,14 @@ class BrainService:
                 config={"configurable": {"thread_id": request.conversation_id}},
                 version="v2",
             )
+            reply = final_answer(result.value["messages"])
+            answer = reply.text
+            sources = reply.response_metadata.get("knowledge_sources")
+            if isinstance(sources, str) and sources:
+                answer = f"{answer}\n\n{sources}"
             return ChatResponse(
                 conversation_id=request.conversation_id,
-                answer=final_answer(result.value["messages"]).text,
+                answer=answer,
             )
 
     def ingest(self, knowledge: KnowledgeInput) -> IngestionResponse:

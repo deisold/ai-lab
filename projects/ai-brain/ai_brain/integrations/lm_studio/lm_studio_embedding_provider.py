@@ -1,6 +1,6 @@
-"""Generate document embeddings through LM Studio's embeddings endpoint.
+"""Generate document and query embeddings through LM Studio's embeddings endpoint.
 
-Apply the configured task prefix, batch requests and validate vector shape and
+Apply the configured task prefixes, batch requests and validate vector shape and
 ordering. This adapter performs no chunking or storage and opens connections
 only when embedding is requested; each call closes its client afterward.
 """
@@ -31,10 +31,15 @@ class LMStudioEmbeddingProvider:
         """Return one vector per unprefixed chunk, preserving the caller's order."""
         if isinstance(texts, str):
             raise ValueError("Pass a sequence of document chunks, not a single string")
-        chunks = list(texts)
-        if any(not text.strip() for text in chunks):
-            raise ValueError("Document chunks must not be blank")
-        if not chunks:
+        return self._embed(texts=list(texts), prefix=self._settings.document_prefix)
+
+    def embed_query(self, query: str) -> list[float]:
+        return self._embed(texts=[query], prefix=self._settings.query_prefix)[0]
+
+    def _embed(self, texts: list[str], prefix: str) -> list[list[float]]:
+        if any(not text.strip() for text in texts):
+            raise ValueError("Embedding inputs must not be blank")
+        if not texts:
             return []
 
         vectors: list[list[float]] = []
@@ -45,11 +50,11 @@ class LMStudioEmbeddingProvider:
                 timeout=self._settings.timeout,
                 max_retries=0,
             ) as client:
-                for start in range(0, len(chunks), self._settings.batch_size):
-                    batch = chunks[start:start + self._settings.batch_size]
+                for start in range(0, len(texts), self._settings.batch_size):
+                    batch = texts[start:start + self._settings.batch_size]
                     response = client.embeddings.create(
                         model=self.model_id,
-                        input=[self._settings.document_prefix + text for text in batch],
+                        input=[prefix + text for text in batch],
                         encoding_format="float",
                     )
                     # SDK responses are typed, but a local compatible server is still

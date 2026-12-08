@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 
 from ..models.knowledge_input import KnowledgeInput
 from ..persistence.sqlite_database import SQLiteDatabase
@@ -21,6 +21,25 @@ class DocumentRepository:
 
     def write_operation(self) -> AbstractContextManager[None]:
         return self._database.write_operation()
+
+    def latest_ready_versions(self, collection: str) -> dict[str, int]:
+        """Find the latest ready version of each source, then restrict by collection."""
+        latest = (
+            select(DocumentVersion.document_id, func.max(DocumentVersion.version).label("version"))
+            .where(DocumentVersion.status == IndexStatus.READY)
+            .group_by(DocumentVersion.document_id)
+            .subquery()
+        )
+        statement = (
+            select(DocumentVersion.document_id, DocumentVersion.version)
+            .join(latest, and_(
+                DocumentVersion.document_id == latest.c.document_id,
+                DocumentVersion.version == latest.c.version,
+            ))
+            .where(DocumentVersion.collection == collection)
+        )
+        with self._database.write_operation(), self._database.transaction() as session:
+            return {document_id: version for document_id, version in session.execute(statement)}
 
     def stage_version(
         self,

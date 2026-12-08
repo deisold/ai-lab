@@ -9,6 +9,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, MessagesState  # pyright: ignore[reportMissingTypeStubs]
 from langgraph.graph.state import CompiledStateGraph, StateGraph  # pyright: ignore[reportMissingTypeStubs]
 from ...ports.llm_provider import LLMProvider
+from ...ports.retrieval_service_protocol import RetrievalServiceProtocol
 from ..conversation import build_conversation_graph
 from .models.brain_input import BrainInput
 from .models.brain_state import BrainState
@@ -18,8 +19,12 @@ from ..state import final_answer
 BrainGraph = CompiledStateGraph[BrainState, None, BrainInput, MessagesState]
 
 
-def build_orchestrator(provider: LLMProvider, instructions: str) -> BrainGraph:
-    conversation = build_conversation_graph(provider, instructions)
+def build_orchestrator(
+    provider: LLMProvider, instructions: str, retrieval: RetrievalServiceProtocol | None = None,
+) -> BrainGraph:
+    conversation = build_conversation_graph(
+        provider=provider, instructions=instructions, retrieval=retrieval,
+    )
 
     def converse(state: BrainState) -> MessageUpdate:
         user = HumanMessage(content=state["user_input"])

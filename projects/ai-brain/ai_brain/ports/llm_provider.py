@@ -7,4 +7,6 @@ from langchain_core.messages import AIMessage, BaseMessage
 
 
 class LLMProvider(Protocol):
-    def reply(self, messages: Sequence[BaseMessage]) -> AIMessage: ...
+    def reply(
+        self, messages: Sequence[BaseMessage], *, allow_knowledge_search: bool = False,
+    ) -> AIMessage: ...

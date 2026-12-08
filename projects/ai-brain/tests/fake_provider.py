@@ -10,7 +10,9 @@ class FakeProvider:
         self.calls: list[list[BaseMessage]] = []
         self.fail = False
 
-    def reply(self, messages: Sequence[BaseMessage]) -> AIMessage:
+    def reply(
+        self, messages: Sequence[BaseMessage], *, allow_knowledge_search: bool = False,
+    ) -> AIMessage:
         self.calls.append(list(messages))
         if self.fail:
             raise RuntimeError("Offline failure")

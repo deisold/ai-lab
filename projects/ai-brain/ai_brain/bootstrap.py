@@ -2,7 +2,7 @@
 
 Build the chat and embedding providers, orchestrator and skill registry. Inject
 the conversation and Training graphs into BrainService. Storage connects lazily
-when knowledge is ingested or deleted, so chat startup needs only LM Studio."""
+when knowledge is ingested, searched, or deleted."""
 
 from pathlib import Path
 
@@ -19,10 +19,12 @@ from .ports.brain_service_protocol import BrainServiceProtocol
 from .ports.embedding_provider import EmbeddingProvider
 from .ports.knowledge_repository_protocol import KnowledgeRepositoryProtocol
 from .ports.llm_provider import LLMProvider
+from .ports.retrieval_service_protocol import RetrievalServiceProtocol
 from .repositories.document_repository import DocumentRepository
 from .repositories.knowledge_repository import KnowledgeRepository
 from .repositories.skill_registry import SkillRegistry
 from .services.brain_service import BrainService
+from .services.retrieval_service import RetrievalService
 from .system_prompt import load_conversation_instructions
 from .workflows.orchestrator.graph import build_orchestrator
 from .workflows.training.graph import build_training_graph
@@ -35,11 +37,6 @@ def create_application() -> Application:
         provider=provider,
         skills=registry,
     )
-    graph = build_orchestrator(
-        provider=conversation_provider,
-        instructions=load_conversation_instructions(),
-    )
-
     embedding_settings = load_embedding_settings()
     embeddings: EmbeddingProvider = LMStudioEmbeddingProvider(settings=embedding_settings)
     knowledge_settings = load_knowledge_settings()
@@ -49,6 +46,16 @@ def create_application() -> Application:
     store: KnowledgeRepositoryProtocol = KnowledgeRepository(
         documents=documents,
         vectors=vectors,
+    )
+    retrieval: RetrievalServiceProtocol = RetrievalService(
+        embeddings=embeddings,
+        documents=documents,
+        vectors=vectors,
+    )
+    graph = build_orchestrator(
+        provider=conversation_provider,
+        instructions=load_conversation_instructions(),
+        retrieval=retrieval,
     )
     training = build_training_graph(
         embeddings=embeddings,

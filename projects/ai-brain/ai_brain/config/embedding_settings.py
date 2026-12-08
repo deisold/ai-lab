@@ -16,6 +16,7 @@ class EmbeddingSettings(Settings):
     dimensions: int = Field(default=768, gt=0)
     batch_size: int = Field(default=32, gt=0)
     document_prefix: str = "search_document: "
+    query_prefix: str = "search_query: "
 
 
 def load_embedding_settings() -> EmbeddingSettings:
@@ -28,4 +29,5 @@ def load_embedding_settings() -> EmbeddingSettings:
         dimensions=int(os.getenv("EMBEDDING_DIMENSIONS", "768")),
         batch_size=int(os.getenv("EMBEDDING_BATCH_SIZE", "32")),
         document_prefix=os.getenv("EMBEDDING_DOCUMENT_PREFIX", "search_document: "),
+        query_prefix=os.getenv("EMBEDDING_QUERY_PREFIX", "search_query: "),
     )
