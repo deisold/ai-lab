@@ -35,7 +35,7 @@ The project is educational. No real-world enterprise integrations or production 
 - Hybrid Search combining dense and sparse results.
 - Reciprocal Rank Fusion (RRF) for combining rankings.
 - Cross-Encoder Reranking for improved relevance.
-- Grounded LLM answers with source references.
+- Grounded LLM answers with internal passage references.
 - Explicitly acknowledge insufficient information.
 
 ## 3. Technology Stack
@@ -54,54 +54,203 @@ The project is educational. No real-world enterprise integrations or production 
 | Vector database | Qdrant |
 | Embeddings | Local embedding model |
 | Advanced retrieval | BM25, Hybrid Search, RRF, Reranking |
-| Inference | LM Studio, locally hosted LLM |
+| Inference | OpenAI-compatible chat adapter, including LM Studio |
 | Agent interoperability | MCP (optional) |
 | Observability & evaluation | Langfuse, Golden Datasets |
-| Deployment | Docker Compose on VPS |
+| Deployment | Docker Compose for self-hosting |
 
 ## 4. Target Architecture
 
 ```text
-                  CLIENT LAYER
-          ┌───────────┬───────────┐
-          │ Python CLI│ Chainlit  │
-          └─────┬─────┴─────┬─────┘
-                │           │
-                └─────┬─────┘
-                      │
-            FastAPI (future adapter)
-                      │
-                      ▼
-             APPLICATION LAYER
-                 BrainService
-          (Shared Interface / Pydantic)
-                      │
-                      ▼
-              LangGraph Orchestrator
-                      │
-          ┌───────────┼─────────────┐
-          ▼           ▼             ▼
-    Conversation   Training      Retrieval
-       Agent       Workflow       Agent
-          │           │             │
-          └───────────┼─────────────┘
-                      │
-              SHARED SERVICES
-          ┌───────────┼─────────────┐
-          ▼           ▼             ▼
-      LLM Provider  Knowledge     Skill
-       (LM Studio)  Repository    Registry
-                      │
-                ┌─────┴─────┐
-                ▼           ▼
-             Qdrant      SQLite
+Python CLI / local Chainlit ────────────────┐
+Remote clients ── FastAPI (future adapter) ──┤
+                                            ▼
+                                     BrainService
+                              (Python interface / Pydantic)
+          ┌────────────────────────┬────────┴────────────────────┐
+          ▼                        ▼                             ▼
+        Chat                    Ingestion                 List / delete
+          │                        │                             │
+   LangGraph Orchestrator   LangGraph Training Workflow          │
+          │                        │                             │
+   Conversation Agent       Embedding Provider                   │
+          │                        │                             │
+          ├── LLM Provider         └── Knowledge Repository ◄────┘
+          ├── Skill Registry                   ├── Qdrant
+          └── RetrievalService                 └── SQLite
+               ├── Embedding Provider
+               ├── Qdrant search adapter
+               └── SQLite document repository
 ```
 
-The client interfaces communicate with a shared application service, never directly with individual agents.
+The Python CLI is available today. Local Chainlit can use the same Python
+interface when introduced. FastAPI will provide an HTTP path for remote clients
+such as browser and mobile applications, workflow tools, and external systems.
 
-The application service invokes the LangGraph orchestrator. Specialized agents and workflows remain independently implemented and testable.
+### Architectural Principles
 
-The service layer is a Python interface initially. FastAPI later exposes the same application functionality over HTTP without duplicating business logic.
+Evolve the existing ports-and-adapters architecture as a modular monolith.
+Keep clients, orchestration, shared services, and persistence independently
+testable. Agents and workflows invoke shared services through Python interfaces.
+Introduce internal networking only when a concrete integration requires it.
+Prioritize AI application engineering and measurable retrieval quality.
+
+### Client and Application Boundaries
+
+`BrainService` is the shared application facade. Its Pydantic contracts serve
+client adapters. FastAPI will handle HTTP validation, serialization, error
+mapping, and authentication before delegating to the facade.
+
+Chat enters the LangGraph orchestrator, which invokes the Conversation Agent.
+The agent chooses whether to request a read-only search. `RetrievalService`
+coordinates query embeddings, Qdrant search, and SQLite version checks.
+The LLM receives selected passages through the search tool.
+
+Ingestion enters the separate Training workflow through `BrainService`.
+The workflow chunks and embeds normalized text and delegates persistence to
+the Knowledge Repository. Document listing and deletion go through the facade
+to the repository. The CLI's `/admin` toggle controls command availability
+within a local session. Future authorization will enforce access independently
+of that toggle.
+
+### Future Security Context and Authorization
+
+Introduce a framework-independent, immutable `SecurityContext` at the
+`BrainService` boundary when an authentication or authorization increment
+requires it. Its initial shape can include a user ID, roles, and permissions.
+An authenticated adapter creates it from trusted identity data. Local development
+can use a predefined development identity. Propagate it through trusted runtime
+context to workflows and services that need it. Keep it outside prompts,
+LLM-controlled graph state, and tool argument schemas.
+
+Keycloak is the planned identity provider for OAuth 2.0 and OpenID Connect.
+FastAPI will validate JWT access tokens and construct the trusted context.
+`BrainService` and shared services will enforce operation permissions
+deterministically. Repositories will apply mandatory data restrictions before
+returning results, including Qdrant metadata filters where required. Restrict
+skill availability and external tool execution where permissions apply.
+Tenant and document access policies should be defined before deployment with
+sensitive multi-user data.
+
+Keep remote HTTP and inbound MCP adapters local during development. Public
+exposure and sensitive multi-user use require authentication and authorization
+at the relevant operation and data boundaries.
+
+### Future Permission-Aware Knowledge
+
+**Authorization boundaries.** Function-level authorization determines which
+operations, workflows, and tools a caller can invoke. Data-level authorization
+determines which knowledge those operations can access. Check both for
+retrieval and for applicable management operations, including document listing,
+updates, deletion, and policy assignment. A caller allowed to search still
+receives only authorized results. The same rules apply to CLI, HTTP, and MCP
+entry points when operating in permission-aware mode.
+
+**Policy scope and inheritance.** A Knowledge Space is a logical knowledge domain,
+such as Engineering or Finance. Define policies at the space, document, and
+section levels. Derive chunk access from the effective policy of its section or
+document. Missing child policies inherit from their parent. Apply child
+restrictions within the parent scope so a child policy cannot widen inherited
+access. Public knowledge requires an explicit effective grant for anonymous
+access. Personal and corporate knowledge use identity or policy-based grants.
+An unresolved or missing effective policy grants no access.
+
+**Ingestion.** Extend the common ingestion contract to carry proposed policy
+assignments or references, including explicit section boundaries where required.
+Validate ingestion permission and policy assignment permission independently.
+When a source has no policy, require an authorized document policy assignment.
+Unmarked sections inherit the document policy. Keep separately restricted
+sections governed by their own effective policies while allowing unaffected
+sections to retain document-level access. Chunking and overlap must respect
+policy boundaries. Summaries, titles, snippets, and other derived data must
+carry restrictions at least as strong as those of their inputs. Hold content
+with unresolved boundaries or policies out of retrieval until resolved.
+Existing unclassified documents require explicit classification before becoming
+searchable in permission-aware mode.
+
+**Policy resolution and storage.** SQL is authoritative for knowledge policies
+and the mappings between spaces, documents, sections, and indexed chunks.
+Identity and role claims come from the trusted identity mechanism. Keep policy
+rules and role assignments out of Qdrant. Use stable document, version, chunk,
+and point identifiers to correlate SQL metadata with indexed content. Qdrant
+may store stable filter keys, vectors, and indexed content and supports search
+within application-supplied scope. Publish indexed content only when its policy
+and storage mappings are valid. An incomplete update or stale index entry must
+never widen access.
+
+**Retrieval.** `RetrievalService` receives the query and a trusted
+`SecurityContext`. An access policy service resolves the caller's permissions
+against authoritative policy data and produces a server-side `KnowledgeScope`.
+The retrieval service applies that scope to each dense, lexical, or hybrid
+candidate search before reranking and context assembly. Apply the same effective
+scope to snippets, citations, and other metadata exposed to the caller. An empty
+scope returns no results. An unresolved scope fails closed. The LLM supplies the
+query through the tool schema. Trusted runtime logic supplies identity and scope.
+
+```text
+Conversation Agent → RetrievalService (query + trusted SecurityContext)
+                   → Access Policy Service → SQL policies and index mappings
+                   ← KnowledgeScope
+                   → Scoped candidate search → Reranking / selection → LLM context
+```
+
+A `KnowledgeScope` describes which resources may be searched. Storage adapters
+translate it into trusted collection selection and filters on space, document,
+chunk, or point identifiers. Collection-level scope is sufficient only when
+every searchable item in the collection is accessible to the caller. Dedicated
+collections may suit large, stable domains. Shared collections with filters can
+represent multiple spaces. Choose a layout based on corpus size, embedding
+versions, and filter performance. Keep the logical space independent of that
+choice and avoid a collection per role, policy, or document.
+
+Define revocation behavior before multi-user use. Where policy changes can
+invalidate a scope during a request, revalidate before releasing protected
+content. Apply the same policy to cached results and prior retrieved content
+reused in subsequent turns. Define how conversation history is scoped and how
+visibility changes affect stored or reused context.
+
+RBAC is a possible first policy model. ACLs, ABAC, and ReBAC can be introduced
+as concrete requirements arise. The retrieval service consumes the resolved
+scope independently of the policy model. Section annotation format, policy
+representation, collection layout, and revocation semantics are implementation
+decisions for the authorization increment.
+
+**Decisions before authorization is implemented.** Review changes to ingestion,
+storage, retrieval, and client adapters against these future enforcement points:
+
+- Keep identity and operation permissions at the application and service
+  boundaries. Preserve a way to pass trusted request context independently of
+  client payloads and model-generated tool arguments.
+- Preserve source boundaries and the relationship between document, version,
+  and chunk identifiers. Future section-aware chunking must be possible without
+  replacing the common ingestion contract or Training workflow.
+- Evaluate each retrieval strategy for its ability to restrict candidates
+  before ranking. This applies to Step 3 decisions about BM25, hybrid search,
+  and reranking as well as future storage adapters.
+- Keep logical knowledge spaces independent of physical collections. Evaluate
+  index and cache changes for their ability to exclude stale entries and honor
+  later access changes.
+
+Record which boundary will enforce the restriction when evaluating a design
+that affects protected data. Defer policy schemas, new interfaces, and runtime
+enforcement until a concrete authorization increment needs them.
+
+### External MCP Integration
+
+An inbound MCP server may expose selected Brain capabilities through existing
+application or shared service interfaces. It must use the same authorization
+rules as other adapters. An outbound MCP client may let agents invoke explicitly
+configured external tools or import external documents. Enforce applicable
+permissions before external calls. Choose a concrete use case before introducing
+either adapter. Internal agents and services communicate through Python interfaces.
+
+### LLM Provider Abstraction
+
+Agents depend on the LLM provider interface. The initial chat adapter uses an
+OpenAI-compatible API and supports LM Studio and other compatible servers through
+configuration. Handle model-specific capabilities such as tool calling,
+structured output, streaming, and context limits in the provider integration
+layer as those capabilities are needed.
 
 ### Extensible Knowledge Sources
 
@@ -117,6 +266,8 @@ All sources produce a common ingestion model containing:
 - Optional project context
 
 The Training workflow receives this standardized input regardless of its origin.
+In permission-aware mode, add validated policy references and section annotations
+to the common contract as described in Future Permission-Aware Knowledge.
 
 Future document uploads and MCP integrations must not require changes to the core training logic.
 
@@ -144,7 +295,7 @@ Future document uploads and MCP integrations must not require changes to the cor
 
 ### Step 2 — Knowledge Ingestion & Persistence
 
-**Current progress:** The CLI invokes a separate LangGraph Training workflow through BrainService: character chunking, local LM Studio embeddings, versioned SQLite/SQLAlchemy document metadata, and vector storage in the shared Qdrant Docker service. `/learn SOURCE` updates a source and `/forget DOCUMENT_ID` deletes its versions and vectors. Chat history still lives only in memory.
+**Current progress:** The CLI invokes a separate LangGraph Training workflow through BrainService: character chunking, local embeddings, versioned SQLite/SQLAlchemy document metadata, and vector storage in the shared Qdrant Docker service. In CLI admin mode, `/documents` lists sources and IDs, `/learn SOURCE` updates a source, and `/forget DOCUMENT_ID` deletes its versions and vectors. Chat history still lives only in memory.
 
 **Goal:** Enable the application to learn and retain user-provided knowledge.
 
@@ -167,8 +318,10 @@ chat turn requires a read-only knowledge search. It uses conversation context
 and an optional Markdown role briefing to formulate the query. The graph invokes
 `RetrievalService` for one search per turn. The service delegates query embedding
 and Qdrant search to adapters and limits results to the latest ready versions in
-SQLite. The agent answers with verified source identifiers or reports insufficient
-evidence. Chat history keeps only the completed exchange.
+SQLite. The workflow validates passage references internally and removes their
+markers from displayed answers. It distinguishes missing evidence from invalid
+references. Chat history keeps only the completed exchange. A standalone Retrieval
+Agent remains a future option if retrieval needs its own orchestration.
 
 **Remaining Step 3 work**
 
@@ -184,7 +337,10 @@ evidence. Chat history keeps only the completed exchange.
 **Goal:** Provide additional interfaces without modifying application logic.
 
 - Integrate Chainlit as a browser-based chat interface.
-- Expose application services through FastAPI.
+- Expose selected application services through a thin FastAPI adapter.
+- Prepare trusted `SecurityContext` propagation at the application and runtime
+  boundaries. Add authentication and operation and data authorization before
+  public exposure or sensitive multi-user use.
 - Add Pydantic-based API validation and response schemas.
 - Support training and retrieval through CLI, Chainlit and REST API.
 - Add local document uploads (PDF, Markdown, TXT) through reusable source adapters.
@@ -195,20 +351,37 @@ evidence. Chat history keeps only the completed exchange.
 
 **Goal:** Demonstrate measurable AI quality and operational readiness.
 
-- Implement Golden Datasets for evaluation.
-- Compare retrieval strategies using measurable metrics.
-- Integrate Langfuse tracing and observability.
-- Add automated unit and integration tests.
-- Prepare Docker Compose deployment for the VPS.
+- Build versioned Golden Datasets with reference answers, relevant passages,
+  expected tool decisions, and cases with insufficient evidence.
+- Compare retrieval strategies and measure retrieval relevance, answer
+  groundedness, structured output validity, and agent tool-call behavior.
+- Add prompt, workflow, and tool-call regression tests alongside unit and
+  integration tests. Record prompt, model, and retrieval configuration versions
+  so results can be reproduced.
+- Integrate Langfuse tracing at application and orchestration boundaries.
+  Track latency, token usage where reported, errors, and execution outcomes.
+  Use evaluation results and traces to diagnose failures.
+- Define trace capture, redaction, access, and retention before recording
+  content. Exclude credentials and keep sensitive prompts, passages, and personal
+  data out of traces by default.
+- Prepare Docker Compose deployment when operational needs justify it.
+  Evaluate enterprise orchestration and scaling separately when concrete
+  deployment constraints arise.
 - Keep storage and inference providers configurable across environments.
 
 **Result:** A tested, observable, deployable AI Engineering reference application.
 
 ## 6. Optional Future Extensions
 
-- MCP client for importing documents from a separate mock MCP document server.
-- MCP server exposing Engineering Brain knowledge to other AI applications.
-- OAuth authentication and authorization.
+- Outbound MCP client for a concrete external tool or document import, such as a
+  separate mock document server.
+- Inbound MCP server exposing selected Brain capabilities through authorized
+  application operations.
+- Keycloak integration and permission-aware ingestion and retrieval for
+  deployments that need authenticated access. Introduce function and data
+  enforcement before enabling restricted knowledge. Verify policy assignment,
+  section isolation, pre-filtering across retrieval strategies, and fail-closed
+  behavior for missing policies, revocation, and stale index entries.
 - Additional agents and specialized Markdown skills.
 - External document repositories and synchronization.
 - Advanced knowledge versioning and conflict detection.
