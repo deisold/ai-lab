@@ -122,7 +122,7 @@ class TestFoundation(unittest.TestCase):
 
     def test_cli_learning_and_new_conversation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("builtins.input", side_effect=["Hello", "/new", "New", "/learn", "text", "/end", "/quit"]):
+            with patch("builtins.input", side_effect=["Hello", "/new", "New", "/admin", "/learn", "text", "/end", "/quit"]):
                 with patch("sys.stdout", new_callable=io.StringIO) as output:
                     chat_loop(self.service, SkillRegistry(Path(tmp)))
             self.assertIn("not saved", output.getvalue())
@@ -130,14 +130,21 @@ class TestFoundation(unittest.TestCase):
 
     def test_check_sends_exact_prompt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("ai_brain.interfaces.chat_cli.create_application", return_value=Application(self.service, self.provider, SkillRegistry(Path(tmp)), LMStudioEmbeddingProvider(EmbeddingSettings()))):
-                with patch("sys.argv", ["ai_brain", "--check"]), patch("sys.stdout", new_callable=io.StringIO):
+            application = Application(
+                self.service, self.provider, SkillRegistry(Path(tmp)),
+                LMStudioEmbeddingProvider(EmbeddingSettings(base_url="http://embedding.invalid/v1")), qdrant_version=lambda: "test",
+            )
+            with patch("ai_brain.interfaces.chat_cli.create_application", return_value=application):
+                with patch.dict("os.environ", {"LLM_MODEL": "chat-test", "LLM_BASE_URL": "http://chat.invalid/v1"}), patch("sys.argv", ["ai_brain", "--check"]), patch("sys.stdout", new_callable=io.StringIO):
                     self.assertEqual(main(), 0)
-        self.assertEqual([m.content for m in self.provider.calls[0]], ["What is your name?"])
+        system, question = self.provider.calls[0]
+        self.assertEqual(system.type, "system")
+        self.assertIn("You are Local AI Brain", system.content)
+        self.assertEqual(question.content, "What is your name?")
 
     def test_config_requires_model(self) -> None:
         with self.assertRaises(ValidationError):
-            Settings(model=" ")
+            Settings(model=" ", base_url="http://chat.invalid/v1")
         with self.assertRaises(ValidationError):
             Settings(model="local", base_url="")
 

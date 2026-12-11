@@ -6,3 +6,4 @@ python-dotenv>=1,<2
 openai>=3.58,<4
 SQLAlchemy>=2.0,<2.1
 qdrant-client>=1.12,<2
+rich>=14,<16

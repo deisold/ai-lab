@@ -41,13 +41,9 @@ class BrainService:
                 version="v2",
             )
             reply = final_answer(result.value["messages"])
-            answer = reply.text
-            sources = reply.response_metadata.get("knowledge_sources")
-            if isinstance(sources, str) and sources:
-                answer = f"{answer}\n\n{sources}"
             return ChatResponse(
                 conversation_id=request.conversation_id,
-                answer=answer,
+                answer=reply.text,
             )
 
     def ingest(self, knowledge: KnowledgeInput) -> IngestionResponse:
@@ -66,3 +62,9 @@ class BrainService:
             raise ValueError("Knowledge storage is not configured")
         with self._lock:
             return self._knowledge_store.delete(document_id)
+
+    def list_documents(self) -> dict[str, str]:
+        if self._knowledge_store is None:
+            raise ValueError("Knowledge storage is not configured")
+        with self._lock:
+            return self._knowledge_store.list_documents()

@@ -7,12 +7,11 @@ import json
 import re
 from collections.abc import Sequence
 
-from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 # LangGraph ships inline annotations but no py.typed marker for this namespace.
 from langgraph.graph import END, START, MessagesState  # pyright: ignore[reportMissingTypeStubs]
 from langgraph.graph.state import CompiledStateGraph, StateGraph  # pyright: ignore[reportMissingTypeStubs]
 from ..models.knowledge_search_request import KNOWLEDGE_SEARCH_TOOL, KnowledgeSearchRequest
-from ..models.retrieved_passage import RetrievedPassage
 from ..ports.llm_provider import LLMProvider
 from ..ports.retrieval_service_protocol import RetrievalServiceProtocol
 from .message_update import MessageUpdate
@@ -20,7 +19,7 @@ from .state import final_answer
 
 ConversationGraph = CompiledStateGraph[MessagesState, None, MessagesState, MessagesState]
 
-_CITATION = re.compile(r"\[([0-9]+)\]")
+_CITATION = re.compile(r"[ \t]*\[([0-9]+(?:[ \t]*,[ \t]*[0-9]+)*)\]")
 _INSUFFICIENT_EVIDENCE = "I couldn't find enough information in the saved documents to answer that."
 
 
@@ -50,26 +49,31 @@ def _answer_from_knowledge(
         tool_call_id=call_id,
         name=KNOWLEDGE_SEARCH_TOOL,
     )
-    answer = final_answer([provider.reply([*messages, decision, tool_result])])
-    return _cite_answer(answer=answer, passages=passages)
+    evidence_messages = [*messages, decision, tool_result]
+    answer = final_answer([provider.reply(evidence_messages)])
+    text = _validated_answer_text(answer.text, len(passages))
+    if text:
+        return AIMessage(content=text)
+
+    retry = HumanMessage(content=(
+        "Answer the original question using the retrieved passages. Keep the answer concise "
+        "and support factual claims with the provided passage numbers in brackets, such as [1]."
+    ))
+    answer = final_answer([provider.reply([*evidence_messages, retry])])
+    text = _validated_answer_text(answer.text, len(passages))
+    return AIMessage(content=text or "I found saved passages but couldn't verify the generated answer against them.")
 
 
-def _cite_answer(answer: AIMessage, passages: Sequence[RetrievedPassage]) -> AIMessage:
-    references = dict.fromkeys(_CITATION.findall(answer.text))
-    available = {str(number): passage for number, passage in enumerate(passages, start=1)}
+def _validated_answer_text(text: str, passage_count: int) -> str:
+    references = [
+        number.strip()
+        for group in _CITATION.findall(text)
+        for number in group.split(",")
+    ]
+    available = {str(number) for number in range(1, passage_count + 1)}
     if not references or any(number not in available for number in references):
-        return AIMessage(content=_INSUFFICIENT_EVIDENCE)
-
-    sources: list[str] = []
-    for number in references:
-        passage = available[number]
-        sources.append(
-            f"[{number}] {passage.source_identifier} "
-            f"(version {passage.version}, chunk {passage.chunk_index + 1})"
-        )
-    return AIMessage(content=answer.text.rstrip(), response_metadata={
-        "knowledge_sources": "\n".join(sources),
-    })
+        return ""
+    return _CITATION.sub("", text).strip()
 
 
 def build_conversation_graph(

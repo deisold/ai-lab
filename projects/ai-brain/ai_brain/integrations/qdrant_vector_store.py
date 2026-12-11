@@ -31,6 +31,11 @@ class QdrantVectorStore:
         fingerprint = sha256(embedding_space.encode()).hexdigest()[:12]
         self.collection = f"{settings.qdrant_collection}_{fingerprint}"
 
+    def server_version(self) -> str:
+        """Check that the configured Qdrant endpoint returns server information."""
+        with self._client(check_compatibility=False) as client:
+            return client.info().version
+
     def validate(self, chunks: Sequence[str], vectors: Sequence[list[float]]) -> None:
         if not chunks or len(chunks) != len(vectors) or any(not chunk.strip() for chunk in chunks):
             raise KnowledgeStorageError("Expected one valid embedding per nonblank document chunk")
@@ -124,18 +129,23 @@ class QdrantVectorStore:
             raise KnowledgeStorageError("Qdrant collection has incompatible vector settings")
 
     @contextmanager
-    def _client(self) -> Generator[QdrantClient, None, None]:
+    def _client(self, *, check_compatibility: bool = True) -> Generator[QdrantClient, None, None]:
         try:
             client = QdrantClient(
                 url=self._settings.qdrant_url,
                 api_key=self._settings.qdrant_api_key.get_secret_value() or None,
                 timeout=self._settings.qdrant_timeout,
+                check_compatibility=check_compatibility,
             )
             try:
                 yield client
             finally:
                 client.close()
         except (UnexpectedResponse, ResponseHandlingException) as exc:
+            detail = (
+                f"HTTP {exc.status_code}" if isinstance(exc, UnexpectedResponse)
+                else type(exc.source).__name__
+            )
             raise KnowledgeStorageError(
-                "Qdrant request failed; check QDRANT_URL and the local Qdrant server."
+                f"Qdrant request failed ({detail}). Check QDRANT_URL and the local Qdrant server."
             ) from exc

@@ -71,6 +71,9 @@ class KnowledgeRepository(KnowledgeRepositoryProtocol):
                 cleanup_pending = True
         return cleanup_pending
 
+    def list_documents(self) -> dict[str, str]:
+        return self._documents.list_documents()
+
     def delete(self, document_id: str) -> DeletionResponse:
         document_id = str(UUID(document_id))
         with self._documents.write_operation():

@@ -22,6 +22,27 @@ class DocumentRepository:
     def write_operation(self) -> AbstractContextManager[None]:
         return self._database.write_operation()
 
+    def list_documents(self) -> dict[str, str]:
+        """Return each stored document ID and the source of its latest version."""
+        latest = (
+            select(DocumentVersion.document_id, func.max(DocumentVersion.version).label("version"))
+            .group_by(DocumentVersion.document_id)
+            .subquery()
+        )
+        statement = (
+            select(DocumentVersion.document_id, DocumentVersion.knowledge_json)
+            .join(latest, and_(
+                DocumentVersion.document_id == latest.c.document_id,
+                DocumentVersion.version == latest.c.version,
+            ))
+            .order_by(DocumentVersion.document_id)
+        )
+        with self._database.write_operation(), self._database.transaction() as session:
+            return {
+                document_id: KnowledgeInput.model_validate_json(knowledge_json).source_identifier
+                for document_id, knowledge_json in session.execute(statement)
+            }
+
     def latest_ready_versions(self, collection: str) -> dict[str, int]:
         """Find the latest ready version of each source, then restrict by collection."""
         latest = (

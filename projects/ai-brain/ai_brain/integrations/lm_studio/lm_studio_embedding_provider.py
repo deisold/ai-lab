@@ -76,7 +76,7 @@ class LMStudioEmbeddingProvider:
             raise EmbeddingError("Embedding request timed out; check the local model and timeout") from exc
         except APIConnectionError as exc:
             raise EmbeddingError(
-                "Cannot connect to the embedding server; check EMBEDDING_BASE_URL and start LM Studio"
+                "Cannot connect to the embedding server; check EMBEDDING_BASE_URL and the embedding server"
             ) from exc
         except APIStatusError as exc:
             raise EmbeddingError(

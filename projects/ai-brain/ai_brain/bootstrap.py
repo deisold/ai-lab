@@ -9,7 +9,7 @@ from pathlib import Path
 from .application import Application
 from .config.embedding_settings import load_embedding_settings
 from .config.knowledge_settings import load_knowledge_settings
-from .config.settings import load_settings
+from .config.settings import Settings, load_settings
 from .integrations.lm_studio.lm_studio_provider import LMStudioProvider
 from .integrations.lm_studio.lm_studio_embedding_provider import LMStudioEmbeddingProvider
 from .integrations.skill_aware_conversation_provider import SkillAwareConversationProvider
@@ -30,8 +30,8 @@ from .workflows.orchestrator.graph import build_orchestrator
 from .workflows.training.graph import build_training_graph
 
 
-def create_application() -> Application:
-    provider: LLMProvider = LMStudioProvider(settings=load_settings())
+def create_application(settings: Settings | None = None) -> Application:
+    provider: LLMProvider = LMStudioProvider(settings=settings if settings is not None else load_settings())
     registry = SkillRegistry(root=Path(__file__).resolve().parent / "skills")
     conversation_provider: LLMProvider = SkillAwareConversationProvider(
         provider=provider,
@@ -68,4 +68,7 @@ def create_application() -> Application:
         training=training,
         knowledge_store=store,
     )
-    return Application(service=service, provider=provider, skills=registry, embeddings=embeddings)
+    return Application(
+        service=service, provider=provider, skills=registry, embeddings=embeddings,
+        qdrant_version=vectors.server_version,
+    )

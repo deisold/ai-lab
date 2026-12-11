@@ -1,4 +1,4 @@
-"""Load and validate LM Studio chat configuration."""
+"""Load and validate chat configuration."""
 
 import os
 
@@ -9,7 +9,7 @@ from .paths import PROJECT_ROOT
 
 
 class Settings(BaseModel):
-    base_url: str = "http://localhost:1235/v1"
+    base_url: str
     model: str = Field(min_length=1)
     api_key: SecretStr = SecretStr("lm-studio")
     timeout: float = Field(default=120, gt=0)
@@ -34,8 +34,8 @@ class Settings(BaseModel):
 def load_settings() -> Settings:
     load_dotenv(PROJECT_ROOT / ".env", override=False)
     return Settings(
-        base_url=os.getenv("LM_STUDIO_BASE_URL", "http://localhost:1235/v1"),
-        model=os.getenv("LM_STUDIO_MODEL", ""),
-        api_key=SecretStr(os.getenv("LM_STUDIO_API_KEY", "lm-studio")),
-        timeout=float(os.getenv("LM_STUDIO_TIMEOUT", "120")),
+        base_url=os.getenv("LLM_BASE_URL", ""),
+        model=os.getenv("LLM_MODEL", ""),
+        api_key=SecretStr(os.getenv("LLM_API_KEY", "lm-studio")),
+        timeout=float(os.getenv("LLM_TIMEOUT", "120")),
     )

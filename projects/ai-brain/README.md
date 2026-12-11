@@ -15,13 +15,12 @@ python3.12 -m venv .venv
 cp .env.example .env
 ```
 
-Start the LM Studio local server and load a chat model that supports function
-calling. Set `LM_STUDIO_MODEL` in
-`.env` to its exact identifier. The example uses `gemma-4-e4b-it-heretic`,
-matching the existing `local-ai-agent` project. The default explicit endpoint is
-`http://localhost:1235/v1`; `LM_STUDIO_API_KEY` defaults to the placeholder
+Start an OpenAI-compatible inference server with a chat model that supports
+function calling. Set `LLM_MODEL` in `.env` to the exact ID advertised by your
+inference server and set `LLM_BASE_URL` to its API base URL.
+`LLM_API_KEY` defaults to the placeholder
 `lm-studio`. Set a real local server key if authentication is enabled.
-`LM_STUDIO_TIMEOUT` defaults to 120 seconds. Shell variables override `.env`.
+`LLM_TIMEOUT` defaults to 120 seconds. Shell variables override `.env`.
 There is no implicit cloud fallback. Importing application modules performs no I/O
 against external services; clients are constructed only at startup.
 
@@ -38,11 +37,16 @@ Launch from any directory:
 /Users/deisold/Documents/privat/ai-lab/projects/ai-brain/.venv/bin/python /Users/deisold/Documents/privat/ai-lab/projects/ai-brain/main.py
 ```
 
-Both startup paths send exactly `What is your name?` and print the reply before
-chatting; `--check` exits after that reply. The check is excluded from chat history.
-Use `/help`, `/new`, `/quit`, `/skills`, `/skill NAME`, `/learn [SOURCE]`, and
-`/forget DOCUMENT_ID`. Finish multiline pasted knowledge with `/end` on a line of
-its own. `/learn` chunks, embeds, and saves it; see the storage setup below.
+Both startup paths check Qdrant and send the conversation instructions with
+`What is your name?`. Normal chat can still start if Qdrant is unavailable.
+The `--check` flag exits with an error if either check fails. The warm-up reply
+is excluded from chat history.
+Use `/help`, `/new`, `/quit`, `/skills`, and `/skill NAME` in normal chat.
+Enter `/admin` during chat to enable `/documents`, `/learn [SOURCE]`, and
+`/forget DOCUMENT_ID`. Enter `/exit` to return to normal chat. Anyone using
+the local CLI can toggle it.
+`/documents` lists stored sources and their IDs across embedding models.
+Finish multiline pasted knowledge with `/end` on a line of its own.
 
 Conversation history uses in-memory LangGraph checkpoints keyed by conversation ID.
 Only completed turns enter message history. Failed input can appear in transient
@@ -102,7 +106,7 @@ CHUNK_SIZE=1200
 CHUNK_OVERLAP=150
 ```
 
-In the running CLI, enter `/learn spreerad`, paste the contents of
+In admin mode, enter `/learn spreerad`, paste the contents of
 `docs/berlin-business-training.md`, and enter `/end` on its own line. Successful
 ingestion prints the document UUID, version, source identifier, and chunk count.
 Use `/learn spreerad` again with revised text to update that source. Plain `/learn`
@@ -194,23 +198,24 @@ checks are disabled, and graph outputs are checked for a valid assistant reply.
 ## Document embedding adapter
 
 `EmbeddingProvider` defines batch document embedding independently of LM Studio.
-`LMStudioEmbeddingProvider` implements it through `/v1/embeddings`, using the
+`LMStudioEmbeddingProvider` implements it through `/embeddings` relative to `EMBEDDING_BASE_URL`, using the
 OpenAI-compatible SDK directly so text is sent without automatic token splitting.
 The composition root exposes it as `application.embeddings` and injects it into
 the Training workflow used by `/learn`.
 
 Copy the `EMBEDDING_*` section from `.env.example` into an existing `.env` if
-needed. Defaults match the selected local model:
+needed. Set the base URL, model ID, and dimensions to match your embedding
+server. Set task prefixes if your model needs them:
 
 ```dotenv
-EMBEDDING_BASE_URL=http://localhost:1235/v1
-EMBEDDING_MODEL=text-embedding-nomic-embed-text-v1.5
+EMBEDDING_BASE_URL=
+EMBEDDING_MODEL=
 EMBEDDING_API_KEY=lm-studio
 EMBEDDING_TIMEOUT=120
-EMBEDDING_DIMENSIONS=768
+# Set EMBEDDING_DIMENSIONS to the size returned by your model.
 EMBEDDING_BATCH_SIZE=32
-EMBEDDING_DOCUMENT_PREFIX="search_document: "
-EMBEDDING_QUERY_PREFIX="search_query: "
+EMBEDDING_DOCUMENT_PREFIX=""
+EMBEDDING_QUERY_PREFIX=""
 ```
 
 Callers provide unprefixed, already chunked text. The adapter adds the document

@@ -1,4 +1,4 @@
-"""Load and validate LM Studio document embedding configuration."""
+"""Load and validate document embedding configuration."""
 
 import os
 
@@ -22,7 +22,7 @@ class EmbeddingSettings(Settings):
 def load_embedding_settings() -> EmbeddingSettings:
     load_dotenv(PROJECT_ROOT / ".env", override=False)
     return EmbeddingSettings(
-        base_url=os.getenv("EMBEDDING_BASE_URL", "http://localhost:1235/v1"),
+        base_url=os.getenv("EMBEDDING_BASE_URL", ""),
         model=os.getenv("EMBEDDING_MODEL", "text-embedding-nomic-embed-text-v1.5"),
         api_key=SecretStr(os.getenv("EMBEDDING_API_KEY", "lm-studio")),
         timeout=float(os.getenv("EMBEDDING_TIMEOUT", "120")),

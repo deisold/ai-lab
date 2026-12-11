@@ -39,7 +39,7 @@ class TestEmbeddings(unittest.TestCase):
         *,
         batch_size: int = 32,
     ) -> list[list[float]]:
-        settings = EmbeddingSettings(dimensions=2, batch_size=batch_size)
+        settings = EmbeddingSettings(base_url="http://embedding.invalid/v1", dimensions=2, batch_size=batch_size)
         client = OpenAI(
             base_url=settings.base_url, api_key="test-only", max_retries=0,
             http_client=httpx.Client(transport=httpx.MockTransport(handler)),
@@ -54,7 +54,7 @@ class TestEmbeddings(unittest.TestCase):
 
         def handler(request: httpx.Request) -> httpx.Response:
             self.assertEqual(request.method, "POST")
-            self.assertEqual(str(request.url), "http://localhost:1235/v1/embeddings")
+            self.assertEqual(str(request.url), "http://embedding.invalid/v1/embeddings")
             parsed = EmbeddingRequest.model_validate_json(request.content)
             requests.append(parsed)
             self.assertEqual(parsed.model, "text-embedding-nomic-embed-text-v1.5")
@@ -68,7 +68,7 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual(requests[1].input, ["search_document: third"])
 
     def test_empty_or_blank_input_does_not_contact_server(self) -> None:
-        provider = LMStudioEmbeddingProvider(EmbeddingSettings())
+        provider = LMStudioEmbeddingProvider(EmbeddingSettings(base_url="http://embedding.invalid/v1"))
         with patch("ai_brain.integrations.lm_studio.lm_studio_embedding_provider.OpenAI") as client:
             self.assertEqual(provider.embed_documents([]), [])
             with self.assertRaises(ValueError):
@@ -150,22 +150,22 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual(calls, 2)
 
     def test_settings_and_provider_identity(self) -> None:
-        provider: EmbeddingProvider = LMStudioEmbeddingProvider(EmbeddingSettings())
+        provider: EmbeddingProvider = LMStudioEmbeddingProvider(EmbeddingSettings(base_url="http://embedding.invalid/v1"))
         self.assertEqual(provider.model_id, "text-embedding-nomic-embed-text-v1.5")
         self.assertEqual(provider.dimensions, 768)
         for invalid in (0, -1):
             with self.assertRaises(ValidationError):
-                EmbeddingSettings(dimensions=invalid)
+                EmbeddingSettings(base_url="http://embedding.invalid/v1", dimensions=invalid)
             with self.assertRaises(ValidationError):
-                EmbeddingSettings(batch_size=invalid)
+                EmbeddingSettings(base_url="http://embedding.invalid/v1", batch_size=invalid)
         with self.assertRaises(ValidationError):
-            EmbeddingSettings(model=" ")
+            EmbeddingSettings(base_url="http://embedding.invalid/v1", model=" ")
         with self.assertRaises(ValidationError):
             EmbeddingSettings(base_url="")
 
     def test_embedding_configuration_is_separate_and_shell_wins(self) -> None:
         with patch.dict(os.environ, {
-            "LM_STUDIO_MODEL": "chat-model", "LM_STUDIO_BASE_URL": "http://chat.invalid/v1",
+            "LLM_MODEL": "chat-model", "LLM_BASE_URL": "http://chat.invalid/v1",
             "EMBEDDING_MODEL": "embedding-test", "EMBEDDING_BASE_URL": "http://embedding.invalid/v1",
             "EMBEDDING_DIMENSIONS": "2", "EMBEDDING_BATCH_SIZE": "3",
         }):
@@ -176,7 +176,8 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual(settings.batch_size, 3)
 
     def test_bootstrap_constructs_embedding_adapter_without_network(self) -> None:
-        with patch.dict(os.environ, {"LM_STUDIO_MODEL": "chat-test"}):
+        with patch.dict(os.environ, {"LLM_MODEL": "chat-test", "LLM_BASE_URL": "http://chat.invalid/v1",
+                                     "EMBEDDING_BASE_URL": "http://embedding.invalid/v1"}):
             with patch("ai_brain.integrations.lm_studio.lm_studio_embedding_provider.OpenAI") as client:
                 application = create_application()
         self.assertIsInstance(application.embeddings, LMStudioEmbeddingProvider)

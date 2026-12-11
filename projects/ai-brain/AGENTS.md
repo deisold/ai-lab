@@ -4,7 +4,7 @@ Implement only the requested milestone in architecture.md. Project requirements
 are concrete; ../../PROJECT_SCAFFOLD.md provides general conventions.
 
 Use Python 3.12 and package-relative imports. Clients use BrainService; keep I/O
-out of services and graphs. Configure LM Studio explicitly; never fall back to a
+out of services and graphs. Configure the inference server explicitly; never fall back to a
 cloud provider. Read project-root .env with shell values taking precedence. Keep
 secrets and environments out of Git. Agent instructions live in Markdown.
 
@@ -53,5 +53,5 @@ Checks from this project root:
 .venv/bin/python -m ai_brain --check
 ```
 
-The live check requires LM_STUDIO_MODEL and a running LM Studio server at
-LM_STUDIO_BASE_URL (default http://localhost:1235/v1). Report unavailable live checks.
+The live check requires LLM_MODEL and a running OpenAI-compatible server at
+LLM_BASE_URL. Report unavailable live checks.
